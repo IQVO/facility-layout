@@ -1,0 +1,733 @@
+# Interactions of facility-layout (STANDARD.md Part B): every call this
+# context MAKES (technology + operation + business) and every event it consumes.
+#
+# Outbound rest / mcp / a2a interactions: NONE. facility-layout is an Open Host
+# Service with a Published Language and has no dependency on any other fleet
+# service (CLAUDE.md hard rules). Its only invocation technology is
+# event.publish, via the transactional outbox (ADR-0018/0039), on
+# warehouse.facility.events and the analytics copy on warehouse.facility.analytics
+# (ADR-0010). Its MCP and A2A surfaces are read-only and publish nothing.
+#
+# Subscriptions: NONE from other contexts. (cmd/facility-projector reads this
+# context's OWN analytics topic to build its report; that is not a cross-context
+# subscription.)
+apiVersion: warehouse/interactions/v1
+application: ../application.yaml
+
+interactions:
+
+  # --- RegisterSite / SiteRegistered
+  - id: register-site-publish-site-registered
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.site.SiteRegistered }
+    business:
+      capability: facility.site-registry
+      process: site-registration
+      useCase: RegisterSite
+      triggers:
+        - { kind: api, via: rest, ref: registerSite, actor: human:facility-operator }
+      purpose: Announce a new physical facility on the warehouse map, with its fulfilment role.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: register-site-publish-site-registered-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.site.SiteRegistered }
+    business:
+      capability: facility.site-registry
+      process: site-registration
+      useCase: RegisterSite
+      triggers:
+        - { kind: api, via: rest, ref: registerSite, actor: human:facility-operator }
+      purpose: Analytics copy of SiteRegistered for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ChangeSiteRole / SiteRoleChanged
+  - id: change-site-role-publish-site-role-changed
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.site.SiteRoleChanged }
+    business:
+      capability: facility.site-registry
+      process: site-role-assignment
+      useCase: ChangeSiteRole
+      triggers:
+        - { kind: api, via: rest, ref: setSiteRole, actor: human:facility-operator }
+      purpose: Announce that an operator changed the site's role, with the previous role.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: change-site-role-publish-site-role-changed-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.site.SiteRoleChanged }
+    business:
+      capability: facility.site-registry
+      process: site-role-assignment
+      useCase: ChangeSiteRole
+      triggers:
+        - { kind: api, via: rest, ref: setSiteRole, actor: human:facility-operator }
+      purpose: Analytics copy of SiteRoleChanged for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ChangeSiteTransferCapability / SiteCapabilityChanged
+  - id: change-site-transfer-capability-publish-site-capability-changed
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.site.SiteCapabilityChanged }
+    business:
+      capability: facility.site-registry
+      process: site-transfer-capability
+      useCase: ChangeSiteTransferCapability
+      triggers:
+        - { kind: api, via: rest, ref: setSiteTransferCapability, actor: human:facility-operator }
+      purpose: Announce the site's new transfer origin/destination capability revision.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: change-site-transfer-capability-publish-site-capability-changed-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.site.SiteCapabilityChanged }
+    business:
+      capability: facility.site-registry
+      process: site-transfer-capability
+      useCase: ChangeSiteTransferCapability
+      triggers:
+        - { kind: api, via: rest, ref: setSiteTransferCapability, actor: human:facility-operator }
+      purpose: Analytics copy of SiteCapabilityChanged for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- PublishSiteCapabilityHeartbeats / SiteCapabilityChanged
+  - id: publish-site-capability-heartbeats-publish-site-capability-changed
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.site.SiteCapabilityChanged }
+    business:
+      capability: facility.site-registry
+      process: site-transfer-capability
+      useCase: PublishSiteCapabilityHeartbeats
+      triggers:
+        - { kind: schedule, ref: SiteCapabilityHeartbeat, actor: system }
+      purpose: Re-publish the current site capability with a fresh time and advanced revision so downstream facts stay fresh (ADR-0041).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: publish-site-capability-heartbeats-publish-site-capability-changed-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.site.SiteCapabilityChanged }
+    business:
+      capability: facility.site-registry
+      process: site-transfer-capability
+      useCase: PublishSiteCapabilityHeartbeats
+      triggers:
+        - { kind: schedule, ref: SiteCapabilityHeartbeat, actor: system }
+      purpose: Analytics copy of SiteCapabilityChanged for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RegisterZone / ZoneRegistered
+  - id: register-zone-publish-zone-registered
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.zone.ZoneRegistered }
+    business:
+      capability: facility.zone-layout
+      process: zone-registration
+      useCase: RegisterZone
+      triggers:
+        - { kind: api, via: rest, ref: registerZone, actor: human:facility-operator }
+      purpose: Announce a behavioral zone (temperature class, hazmat) inside a site's area.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: register-zone-publish-zone-registered-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.zone.ZoneRegistered }
+    business:
+      capability: facility.zone-layout
+      process: zone-registration
+      useCase: RegisterZone
+      triggers:
+        - { kind: api, via: rest, ref: registerZone, actor: human:facility-operator }
+      purpose: Analytics copy of ZoneRegistered for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RegisterAisle / AisleRegistered
+  - id: register-aisle-publish-aisle-registered
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.aisle.AisleRegistered }
+    business:
+      capability: facility.zone-layout
+      process: aisle-registration
+      useCase: RegisterAisle
+      triggers:
+        - { kind: api, via: rest, ref: registerAisle, actor: human:facility-operator }
+      purpose: Announce a physical corridor inside a zone, with its walk-sequence hint and direction.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: register-aisle-publish-aisle-registered-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.aisle.AisleRegistered }
+    business:
+      capability: facility.zone-layout
+      process: aisle-registration
+      useCase: RegisterAisle
+      triggers:
+        - { kind: api, via: rest, ref: registerAisle, actor: human:facility-operator }
+      purpose: Analytics copy of AisleRegistered for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RegisterLocationType / LocationTypeRegistered
+  - id: register-location-type-publish-location-type-registered
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.locationtype.LocationTypeRegistered }
+    business:
+      capability: facility.location-catalog
+      process: location-type-registration
+      useCase: RegisterLocationType
+      triggers:
+        - { kind: api, via: rest, ref: registerLocationType, actor: human:facility-operator }
+      purpose: Announce a reusable slot shape/kind with its role and default capacity envelope.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: register-location-type-publish-location-type-registered-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.locationtype.LocationTypeRegistered }
+    business:
+      capability: facility.location-catalog
+      process: location-type-registration
+      useCase: RegisterLocationType
+      triggers:
+        - { kind: api, via: rest, ref: registerLocationType, actor: human:facility-operator }
+      purpose: Analytics copy of LocationTypeRegistered for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- DefinePlacementRule / PlacementRuleDefined
+  - id: define-placement-rule-publish-placement-rule-defined
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.placementrule.PlacementRuleDefined }
+    business:
+      capability: facility.placement-rules
+      process: placement-rule-definition
+      useCase: DefinePlacementRule
+      triggers:
+        - { kind: api, via: rest, ref: definePlacementRule, actor: human:facility-operator }
+      purpose: Announce a rule constraining which location types are legal in which zones.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: define-placement-rule-publish-placement-rule-defined-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.placementrule.PlacementRuleDefined }
+    business:
+      capability: facility.placement-rules
+      process: placement-rule-definition
+      useCase: DefinePlacementRule
+      triggers:
+        - { kind: api, via: rest, ref: definePlacementRule, actor: human:facility-operator }
+      purpose: Analytics copy of PlacementRuleDefined for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RegisterLocationSlot / LocationSlotRegistered
+  - id: register-location-slot-publish-location-slot-registered
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered }
+    business:
+      capability: facility.location-catalog
+      process: location-slot-registration
+      useCase: RegisterLocationSlot
+      triggers:
+        - { kind: api, via: rest, ref: registerLocationSlot, actor: human:facility-operator }
+      purpose: Announce that a coded leaf slot now exists on the warehouse map.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: register-location-slot-publish-location-slot-registered-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered }
+    business:
+      capability: facility.location-catalog
+      process: location-slot-registration
+      useCase: RegisterLocationSlot
+      triggers:
+        - { kind: api, via: rest, ref: registerLocationSlot, actor: human:facility-operator }
+      purpose: Analytics copy of LocationSlotRegistered for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- DeclareLocationHandlingUnit / LocationSlotHandlingUnitDeclared
+  - id: declare-location-handling-unit-publish-location-slot-handling-unit-declared
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared }
+    business:
+      capability: facility.location-catalog
+      process: location-slot-handling-unit-declaration
+      useCase: DeclareLocationHandlingUnit
+      triggers:
+        - { kind: api, via: rest, ref: declareLocationHandlingUnit, actor: human:facility-operator }
+      purpose: Announce a slot's declared handling unit (EACH, CASE or PALLET).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: declare-location-handling-unit-publish-location-slot-handling-unit-declared-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared }
+    business:
+      capability: facility.location-catalog
+      process: location-slot-handling-unit-declaration
+      useCase: DeclareLocationHandlingUnit
+      triggers:
+        - { kind: api, via: rest, ref: declareLocationHandlingUnit, actor: human:facility-operator }
+      purpose: Analytics copy of LocationSlotHandlingUnitDeclared for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- DecommissionLocationSlot / LocationSlotDecommissioned
+  - id: decommission-location-slot-publish-location-slot-decommissioned
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned }
+    business:
+      capability: facility.location-catalog
+      process: location-slot-decommissioning
+      useCase: DecommissionLocationSlot
+      triggers:
+        - { kind: api, via: rest, ref: decommissionLocationSlot, actor: human:facility-operator }
+      purpose: Announce that a coded slot was permanently retired.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: decommission-location-slot-publish-location-slot-decommissioned-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned }
+    business:
+      capability: facility.location-catalog
+      process: location-slot-decommissioning
+      useCase: DecommissionLocationSlot
+      triggers:
+        - { kind: api, via: rest, ref: decommissionLocationSlot, actor: human:facility-operator }
+      purpose: Analytics copy of LocationSlotDecommissioned for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ImportFacilityLayout / FacilityLayoutImported
+  - id: import-facility-layout-publish-facility-layout-imported
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.locationslot.FacilityLayoutImported }
+    business:
+      capability: facility.layout-import
+      process: facility-layout-import
+      useCase: ImportFacilityLayout
+      triggers:
+        - { kind: api, via: rest, ref: importFacilityLayout, actor: human:facility-operator }
+      purpose: Announce a completed bulk layout import with its submitted, imported and rejected counts.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: import-facility-layout-publish-facility-layout-imported-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.locationslot.FacilityLayoutImported }
+    business:
+      capability: facility.layout-import
+      process: facility-layout-import
+      useCase: ImportFacilityLayout
+      triggers:
+        - { kind: api, via: rest, ref: importFacilityLayout, actor: human:facility-operator }
+      purpose: Analytics copy of FacilityLayoutImported for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ImportFacilityLayout / SiteRegistered
+  - id: import-facility-layout-publish-site-registered
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.site.SiteRegistered }
+    business:
+      capability: facility.layout-import
+      process: facility-layout-import
+      useCase: ImportFacilityLayout
+      triggers:
+        - { kind: api, via: rest, ref: importFacilityLayout, actor: human:facility-operator }
+      purpose: Announce each site created on first sight by a bulk layout import row.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: import-facility-layout-publish-site-registered-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.site.SiteRegistered }
+    business:
+      capability: facility.layout-import
+      process: facility-layout-import
+      useCase: ImportFacilityLayout
+      triggers:
+        - { kind: api, via: rest, ref: importFacilityLayout, actor: human:facility-operator }
+      purpose: Analytics copy of SiteRegistered for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ImportFacilityLayout / ZoneRegistered
+  - id: import-facility-layout-publish-zone-registered
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.zone.ZoneRegistered }
+    business:
+      capability: facility.layout-import
+      process: facility-layout-import
+      useCase: ImportFacilityLayout
+      triggers:
+        - { kind: api, via: rest, ref: importFacilityLayout, actor: human:facility-operator }
+      purpose: Announce each zone created on first sight by a bulk layout import row.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: import-facility-layout-publish-zone-registered-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.zone.ZoneRegistered }
+    business:
+      capability: facility.layout-import
+      process: facility-layout-import
+      useCase: ImportFacilityLayout
+      triggers:
+        - { kind: api, via: rest, ref: importFacilityLayout, actor: human:facility-operator }
+      purpose: Analytics copy of ZoneRegistered for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ImportFacilityLayout / AisleRegistered
+  - id: import-facility-layout-publish-aisle-registered
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.aisle.AisleRegistered }
+    business:
+      capability: facility.layout-import
+      process: facility-layout-import
+      useCase: ImportFacilityLayout
+      triggers:
+        - { kind: api, via: rest, ref: importFacilityLayout, actor: human:facility-operator }
+      purpose: Announce each aisle created on first sight by a bulk layout import row.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: import-facility-layout-publish-aisle-registered-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.aisle.AisleRegistered }
+    business:
+      capability: facility.layout-import
+      process: facility-layout-import
+      useCase: ImportFacilityLayout
+      triggers:
+        - { kind: api, via: rest, ref: importFacilityLayout, actor: human:facility-operator }
+      purpose: Analytics copy of AisleRegistered for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ImportFacilityLayout / LocationSlotRegistered
+  - id: import-facility-layout-publish-location-slot-registered
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered }
+    business:
+      capability: facility.layout-import
+      process: facility-layout-import
+      useCase: ImportFacilityLayout
+      triggers:
+        - { kind: api, via: rest, ref: importFacilityLayout, actor: human:facility-operator }
+      purpose: Announce each slot registered by a bulk layout import row.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: import-facility-layout-publish-location-slot-registered-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered }
+    business:
+      capability: facility.layout-import
+      process: facility-layout-import
+      useCase: ImportFacilityLayout
+      triggers:
+        - { kind: api, via: rest, ref: importFacilityLayout, actor: human:facility-operator }
+      purpose: Analytics copy of LocationSlotRegistered for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ImportFacilityLayout / LocationGeometryUpdated
+  - id: import-facility-layout-publish-location-geometry-updated
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.locationslot.LocationGeometryUpdated }
+    business:
+      capability: facility.layout-import
+      process: facility-layout-import
+      useCase: ImportFacilityLayout
+      triggers:
+        - { kind: api, via: rest, ref: importFacilityLayout, actor: human:facility-operator }
+      purpose: Announce the geometry of each imported slot whose row supplies position and dimensions.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: import-facility-layout-publish-location-geometry-updated-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.locationslot.LocationGeometryUpdated }
+    business:
+      capability: facility.layout-import
+      process: facility-layout-import
+      useCase: ImportFacilityLayout
+      triggers:
+        - { kind: api, via: rest, ref: importFacilityLayout, actor: human:facility-operator }
+      purpose: Analytics copy of LocationGeometryUpdated for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- SetLocationGeometry / LocationGeometryUpdated
+  - id: set-location-geometry-publish-location-geometry-updated
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.locationslot.LocationGeometryUpdated }
+    business:
+      capability: facility.geometry
+      process: location-geometry-update
+      useCase: SetLocationGeometry
+      triggers:
+        - { kind: api, via: rest, ref: setLocationGeometry, actor: human:facility-operator }
+      purpose: Announce a slot's physical position, dimensions and pick sequence (ADR-0017).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: set-location-geometry-publish-location-geometry-updated-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.locationslot.LocationGeometryUpdated }
+    business:
+      capability: facility.geometry
+      process: location-geometry-update
+      useCase: SetLocationGeometry
+      triggers:
+        - { kind: api, via: rest, ref: setLocationGeometry, actor: human:facility-operator }
+      purpose: Analytics copy of LocationGeometryUpdated for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- SetAisleGeometry / AisleGeometryUpdated
+  - id: set-aisle-geometry-publish-aisle-geometry-updated
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.aisle.AisleGeometryUpdated }
+    business:
+      capability: facility.geometry
+      process: aisle-geometry-update
+      useCase: SetAisleGeometry
+      triggers:
+        - { kind: api, via: rest, ref: setAisleGeometry, actor: human:facility-operator }
+      purpose: Announce an aisle's travel centreline (ADR-0017).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: set-aisle-geometry-publish-aisle-geometry-updated-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.aisle.AisleGeometryUpdated }
+    business:
+      capability: facility.geometry
+      process: aisle-geometry-update
+      useCase: SetAisleGeometry
+      triggers:
+        - { kind: api, via: rest, ref: setAisleGeometry, actor: human:facility-operator }
+      purpose: Analytics copy of AisleGeometryUpdated for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RegisterFixedStructure / FixedStructureRegistered
+  - id: register-fixed-structure-publish-fixed-structure-registered
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.structure.FixedStructureRegistered }
+    business:
+      capability: facility.geometry
+      process: fixed-structure-registration
+      useCase: RegisterFixedStructure
+      triggers:
+        - { kind: api, via: rest, ref: registerFixedStructure, actor: human:facility-operator }
+      purpose: Announce a site-scoped wall, column, office or conveyor footprint drawn on the map.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: register-fixed-structure-publish-fixed-structure-registered-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.structure.FixedStructureRegistered }
+    business:
+      capability: facility.geometry
+      process: fixed-structure-registration
+      useCase: RegisterFixedStructure
+      triggers:
+        - { kind: api, via: rest, ref: registerFixedStructure, actor: human:facility-operator }
+      purpose: Analytics copy of FixedStructureRegistered for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RegisterCrossAisle / CrossAisleRegistered
+  - id: register-cross-aisle-publish-cross-aisle-registered
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.crossaisle.CrossAisleRegistered }
+    business:
+      capability: facility.geometry
+      process: cross-aisle-registration
+      useCase: RegisterCrossAisle
+      triggers:
+        - { kind: api, via: rest, ref: registerCrossAisle, actor: human:facility-operator }
+      purpose: Announce a walkable connection between two aisles of a zone at one bay (a travel-graph edge).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: register-cross-aisle-publish-cross-aisle-registered-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.crossaisle.CrossAisleRegistered }
+    business:
+      capability: facility.geometry
+      process: cross-aisle-registration
+      useCase: RegisterCrossAisle
+      triggers:
+        - { kind: api, via: rest, ref: registerCrossAisle, actor: human:facility-operator }
+      purpose: Analytics copy of CrossAisleRegistered for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+subscriptions: []
