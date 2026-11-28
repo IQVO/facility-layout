@@ -1,0 +1,60 @@
+# facility-layout 2.0.6 (v2.0.6, 273283a) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/system-assets/v1
+application: application.yaml
+release:
+  version: 2.0.6
+  tag: v2.0.6
+  commit: 273283a2726728a990ac6ba9632aa3f27e8a9b75
+  chart: oci://ghcr.io/iqvo/facility-layout:2.0.6
+  images:
+  - ghcr.io/iqvo/warehouse-infra/facility-layout:273283a-arm64
+  drift:
+  - MCP initialize serverInfo facility-layout-mcp@'1.0.0' != release 2.0.6 (MC-5)
+  - MCP server negotiates 2025-11-25, fleet target is 2026-07-28
+  - served A2A Agent Card version '273283a-arm64' != release 2.0.6 (SERVICE_VERSION is rendered from the
+    image tag)
+  - cluster runs chart 'facility-layout-0.1.0', not the released chart facility-layout-2.0.6
+assets:
+- id: facility-layout/openapi-reports
+  kind: openapi
+  path: openapi/openapi-reports.yaml
+  spec:
+    name: openapi
+    version: 3.0.3
+  version: 1.0.0
+  exposure: kong
+- id: facility-layout/openapi
+  kind: openapi
+  path: openapi/openapi.yaml
+  spec:
+    name: openapi
+    version: 3.0.3
+  version: 1.0.0
+  exposure: kong
+- id: facility-layout/asyncapi
+  kind: asyncapi
+  path: asyncapi/asyncapi.yaml
+  spec:
+    name: asyncapi
+    version: 2.6.0
+  version: 1.0.0
+  exposure: kafka
+- id: facility-layout/mcp
+  kind: mcp
+  documents:
+    serverCard: mcp/server-card.json
+    primitives: mcp/primitives.json
+  spec:
+    name: mcp
+    version: '2025-11-25'
+    serverCard: sep-2127
+  version: 2.0.6
+  exposure: agent-router
+- id: facility-layout/a2a
+  kind: a2a
+  path: a2a/agent-card.json
+  spec:
+    name: a2a
+    version: 1.0.0
+  version: 2.0.6
+  exposure: agent-router
