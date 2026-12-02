@@ -50,6 +50,7 @@
     "serialize-javascript": "^7.1.3",
     "launch-editor": "^2.14.2",
     "follow-redirects": "^1.16.2",
-    "qs": "^6.16.1"
+    "qs": "^6.16.1",
+    "ws@8": "^8.23.0"
   }
 }

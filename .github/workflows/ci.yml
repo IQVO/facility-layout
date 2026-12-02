@@ -351,7 +351,7 @@ jobs:
         run: |
           npm ci
           echo "### knip (web/)" >> "$GITHUB_STEP_SUMMARY"
-          npx knip --no-exit-code | tee -a "$GITHUB_STEP_SUMMARY" || true
+          npx knip@6.50.0 --no-exit-code | tee -a "$GITHUB_STEP_SUMMARY" || true
       - name: Coverage quality — high-coverage functions with a surviving mutant
         run: |
           go test ./internal/domain/... -coverprofile=/tmp/cov.out -covermode=atomic
