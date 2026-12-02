@@ -42,6 +42,13 @@ updates:
       - "dependencies"
       - "github-actions"
     groups:
+      # init/analyze/autobuild/upload-sarif must move in ONE commit: CodeQL refuses a config file
+      # written by another action version. Dependabot names each sub-action as its own dependency,
+      # so the pattern needs the wildcard.
+      codeql-action:
+        applies-to: version-updates
+        patterns:
+          - "github/codeql-action/*"
       actions-minor-and-patch:
         applies-to: version-updates
         patterns:
