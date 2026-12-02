@@ -259,7 +259,7 @@ func TestAnalyticsConsumer_PoisonMessage_GoesToDeadLetterTopicWithoutBlockingPar
 	})
 	defer func() { _ = dlqReader.Close() }()
 
-	writer := &kafkago.Writer{Addr: kafkago.TCP(brokers...), Topic: topic}
+	writer := &kafkago.Writer{RequiredAcks: kafkago.RequireOne, Addr: kafkago.TCP(brokers...), Topic: topic}
 	defer func() { _ = writer.Close() }()
 	if err := writer.WriteMessages(ctx, kafkago.Message{
 		Key:   []byte(poisonEventID),
@@ -376,7 +376,7 @@ func TestAnalyticsConsumer_LegacyFlatEnvelope_DeadLetteredWithoutRetry(t *testin
 	defer func() { _ = dlqReader.Close() }()
 
 	legacy := []byte(`{"event_id":"legacy-1","event_type":"com.warehouse.wms.facility-layout.site.SiteRegistered","occurred_at":"2026-05-01T08:00:00Z","source":"facility-layout","schema_version":1,"data":{"siteCode":"WH-LEGACY"}}`)
-	writer := &kafkago.Writer{Addr: kafkago.TCP(brokers...), Topic: topic}
+	writer := &kafkago.Writer{RequiredAcks: kafkago.RequireOne, Addr: kafkago.TCP(brokers...), Topic: topic}
 	defer func() { _ = writer.Close() }()
 	msgs := []kafkago.Message{
 		{Key: []byte("legacy-1"), Value: legacy},
