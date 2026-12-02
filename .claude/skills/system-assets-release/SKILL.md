@@ -27,6 +27,7 @@ The fleet `harness-health` report flags a repo whose latest release has no folde
 ```
 system/<version>/            <version> = release tag without "v" = Helm chart version
   application.yaml           application + subdomain + bounded context + tags (from the ecosystem repo)
+                             + containers (the released chart rendered with the deploy values)
   system-assets.yaml         the four assets, release tag/commit/chart/images, release.drift
   interactions.yaml          every call this context makes + every event it consumes (technology,
                              operation, business context)
