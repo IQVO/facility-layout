@@ -112,7 +112,7 @@ vuln: ## govulncheck ./...
 	@if ! command -v govulncheck >/dev/null 2>&1; then \
 		echo "govulncheck is not installed."; \
 		echo "install it with:"; \
-		echo "  go install golang.org/x/vuln/cmd/govulncheck@latest"; \
+		echo "  go install golang.org/x/vuln/cmd/govulncheck@v1.10.0"; \
 		exit 1; \
 	fi
 	govulncheck ./...
