@@ -78,7 +78,6 @@
     "launch-editor": "^2.14.2",
     "follow-redirects": "^1.16.2",
     "joi": "^17.13.9",
-    "minimatch": "^11.0.8",
-    "http-proxy-middleware": "^2.0.11"
+    "minimatch": "^11.0.10"
   }
 }
