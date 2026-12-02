@@ -89,6 +89,7 @@ func TestPublisherKeysMessagesForSameAggregateOntoTheSamePartition(t *testing.T)
 
 	publisher := &adapter.Publisher{
 		Writer: &kafkago.Writer{
+			RequiredAcks:           kafkago.RequireOne,
 			Addr:                   kafkago.TCP(brokers...),
 			Topic:                  topic,
 			Balancer:               &kafkago.Hash{},
@@ -202,7 +203,7 @@ func TestPublisherKeysGeometryEventsByAggregateOntoTheirLifecyclePartition(t *te
 
 	var n int
 	publisher := &adapter.Publisher{
-		Writer: &kafkago.Writer{Addr: kafkago.TCP(brokers...), Topic: topic, Balancer: &kafkago.Hash{}},
+		Writer: &kafkago.Writer{RequiredAcks: kafkago.RequireOne, Addr: kafkago.TCP(brokers...), Topic: topic, Balancer: &kafkago.Hash{}},
 		NewId:  func() string { n++; return fmt.Sprintf("evt-%d", n) },
 	}
 	t.Cleanup(func() { _ = publisher.Close() })
