@@ -105,7 +105,7 @@ func TestAnalyticsConsumer_ShutdownMidHandle_IsCleanAndDeadLettersNothing(t *tes
 	runErr := make(chan error, 1)
 	go func() { runErr <- consumer.Run(consumeCtx) }()
 
-	writer := &kafkago.Writer{Addr: kafkago.TCP(brokers...), Topic: topic}
+	writer := &kafkago.Writer{RequiredAcks: kafkago.RequireOne, Addr: kafkago.TCP(brokers...), Topic: topic}
 	defer func() { _ = writer.Close() }()
 	eventID := fmt.Sprintf("evt-shutdown-%d", time.Now().UnixNano())
 	// A just-created topic's metadata can lag on the shared broker; retry the
