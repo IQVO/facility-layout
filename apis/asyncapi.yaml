@@ -602,6 +602,7 @@ components:
                         example: '5412345000013'
 
     zoneTrafficModeDeclared:
+      x-no-consumer-reason: "Published Language fact; consumed on demand"
       name: ZoneTrafficModeDeclared
       contentType: application/cloudevents+json
       title: Zone traffic mode declared
