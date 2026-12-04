@@ -35,6 +35,10 @@ to the catalogue by test):
 - `GET    /zones/{zoneId}`                             -> get one zone
 - `GET    /zones/{zoneId}/aisles/{aisleCode}`          -> get one aisle
 - `PUT    /zones/{zoneId}/aisles/{aisleCode}/geometry` -> SetAisleGeometry (ADR-0017)
+- `PUT    /zones/{zoneId}/traffic-mode`               -> DeclareZoneTrafficMode (ADR-0049;
+  idempotent by nature — declaring the current mode is a no-op — so no
+  Idempotency-Key; the body is read STRICTLY: one object with exactly
+  `trafficMode`, anything else is 400 `malformed-request-body`)
 - `POST   /zones/{zoneId}/cross-aisles`                -> RegisterCrossAisle (idem, ADR-0017)
 - `POST   /location-types`                            -> RegisterLocationType (idem)
 - `GET    /location-types`                            -> list location types

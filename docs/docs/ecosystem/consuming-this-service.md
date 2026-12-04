@@ -75,7 +75,8 @@ For structure rather than a single slot:
 | The whole building at once | `GET /sites/{siteCode}/layout` |
 | Where are the dock doors / work centers / yard spots? | `GET /sites/{siteCode}/locations?role={LocationRole}` |
 | What is this slot for? | `GET /locations/{locationCode}` — the `role` field (plus `dockFlow` / `activities`) |
-| Walkable topology of a zone | `GET /zones/{zoneId}/travel-graph` |
+| Walkable topology of a zone | `GET /zones/{zoneId}/travel-graph` — also carries the zone's optional `trafficMode` |
+| Who may work in a zone — people, robots or both? | The zone reads: `GET /zones/{zoneId}`, `GET /sites/{siteCode}/zones`, the layout and the grid carry an optional `trafficMode` (`ROBOT_ONLY` or `SHARED`); its absence means `PEDESTRIAN` ([ADR 0049](../adr/0049-zone-traffic-mode.md)) |
 | Declared cross-aisle connections of a zone | `GET /zones/{zoneId}/cross-aisles` |
 | Distance between two slots | `GET /distance?from=&to=` → `{metresM, estimated, route}` — routed over the zone's travel graph when both slots share a zone; across zones a straight-line estimate (`estimated: true`) only when both slots have recorded position geometry, otherwise `422 no-route-between-zones` |
 
@@ -108,7 +109,8 @@ The events a consumer is most likely to care about:
 | `LocationSlotRegistered` | Add the location to the local map as usable. Payload carries `zoneId`, `aisleId` and `role` already, so no code parsing is needed. It may also carry an optional GS1 `gln` and, on a `Yard` slot, an optional `spotKind` (`PARKING`, `HOLDING`, `REEFER_PLUG`, `HAZMAT`, `STAGING_LANE`), both omitted when none was recorded ([ADR-0045](../adr/0045-gs1-location-identity.md)). |
 | `LocationSlotHandlingUnitDeclared` | Update the bin's handling unit (`EACH`/`CASE`/`PALLET`, last write wins per `locationCode`); `LocationSlotRegistered` carries the same optional `handlingUnit`. `inventory-storage` stows a sealed case only in a `CASE`/`PALLET` bin ([ADR-0040](../adr/0040-slot-handling-unit.md)). |
 | `LocationSlotDecommissioned` | Stop offering that location for new work. |
-| `ZoneRegistered` | Learn a new zone, its temperature class and hazmat flag, and its optional GS1 `gln`. |
+| `ZoneRegistered` | Learn a new zone, its temperature class and hazmat flag, and its optional GS1 `gln`. A new zone is always `PEDESTRIAN`; the registration never carries a traffic mode. |
+| `ZoneTrafficModeDeclared` | Record who may work in the zone: apply `trafficMode` (`PEDESTRIAN`, `ROBOT_ONLY`, `SHARED`) last-write-wins per `zoneId`, the same partition as its `ZoneRegistered`; `previousTrafficMode` is what it replaced. Absence of a mode on a consumer's copy means `PEDESTRIAN`. A structural fact, not a safety function: a person is protected by the robot's own scanner ([ADR 0049](../adr/0049-zone-traffic-mode.md)). |
 | `AisleRegistered` | Learn a corridor, its `sequenceHint` walk-order position and its `direction`. This is the travel-path input. |
 | `AisleGeometryUpdated`, `CrossAisleRegistered`, `LocationGeometryUpdated` | Keep a local copy of the travel geometry. No consumer applies the first two today; `task-interleaving` applies `LocationGeometryUpdated`. |
 | `FacilityLayoutImported` | Recognise a bulk load — useful for distinguishing a building bootstrap from ordinary drift. |

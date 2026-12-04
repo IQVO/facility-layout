@@ -96,7 +96,7 @@ cmd/facility-projector/       analytics projector (the only analytical-DB writer
 cmd/facility-reports/         analytics reader (serves /reports/catalog-growth)
 internal/
   domain/                     pure business logic; imports nothing but stdlib and itself
-    shared/                   LocationCode, Capacity, geometry values, enums, the 15 events
+    shared/                   LocationCode, Capacity, geometry values, enums, the 16 events
     site/  zone/  aisle/      the structural aggregates (aisle/ also holds CrossAisle)
     placement/                LocationType, LocationRole, PlacementRule, RuleSet evaluation
     slot/                     LocationSlot — the coded leaf aggregate — and its functional attributes
@@ -171,12 +171,12 @@ case that sets it.
 ## Domain events (Published Language)
 
 `SiteRegistered`, `SiteCapabilityChanged`, `SiteRoleChanged`, `ZoneRegistered`,
-`AisleRegistered`, `LocationTypeRegistered`, `PlacementRuleDefined`,
+`ZoneTrafficModeDeclared`, `AisleRegistered`, `LocationTypeRegistered`, `PlacementRuleDefined`,
 `LocationSlotRegistered`, `LocationSlotDecommissioned`, `FacilityLayoutImported`,
 `LocationSlotHandlingUnitDeclared`, `LocationGeometryUpdated`,
 `AisleGeometryUpdated`, `FixedStructureRegistered`, `CrossAisleRegistered`.
 
-All fifteen are published (through the transactional outbox) to
+All sixteen are published (through the transactional outbox) to
 `warehouse.facility.events` (specified in `apis/asyncapi.yaml`) and to
 `warehouse.facility.analytics`. `inventory-storage` consumes
 `ZoneRegistered`, `LocationSlotRegistered` and `LocationSlotDecommissioned`
@@ -471,6 +471,7 @@ different body is a new request). Missing the header is `400` `idempotency-key-r
 | `POST` | `/location-imports` | ImportFacilityLayout (bulk, partial success) | `200` |
 | `PUT` | `/locations/{locationCode}/geometry` | SetLocationGeometry (position, dimensions, pick sequence) | `200` |
 | `PUT` | `/locations/{locationCode}/handling-unit` | DeclareLocationHandlingUnit (`EACH`/`CASE`/`PALLET`, ADR-0040) | `200` |
+| `PUT` | `/zones/{zoneId}/traffic-mode` | DeclareZoneTrafficMode (`PEDESTRIAN`/`ROBOT_ONLY`/`SHARED`, ADR-0049) | `200` |
 | `PUT` | `/zones/{zoneId}/aisles/{aisleCode}/geometry` | SetAisleGeometry (travel centreline) | `200` |
 | `POST` | `/zones/{zoneId}/cross-aisles` | RegisterCrossAisle | `201` |
 | `GET` | `/zones/{zoneId}/cross-aisles` | List a zone's cross-aisles | `200` |
@@ -868,7 +869,7 @@ Content-Type: application/problem+json
 `apis/openapi.yaml` (OpenAPI 3.0.3) documents every route with full
 request/response schemas, a shared `Problem` component, and real
 domain-grounded examples. `apis/asyncapi.yaml` (AsyncAPI 2.6.0) specifies the
-`warehouse.facility.events` topic, its CloudEvents 1.0 envelope (ADR-0024) and all fifteen messages. The
+`warehouse.facility.events` topic, its CloudEvents 1.0 envelope (ADR-0024) and all sixteen messages. The
 OpenAPI document is linted in CI:
 
 ```sh
@@ -1026,7 +1027,10 @@ Two skills, both reads (the MCP surface has no write, so the agent has none),
 called as a `SendMessage` data part `{"skill": "<id>", "arguments": {...}}`:
 
 - `site_layout`: `{siteCode}` returns the site's zones, aisles (walk order) and
-  slot codes, plus its fixed structures.
+  slot codes, plus its fixed structures. Like the MCP zone reads, each zone carries
+  an optional `trafficMode` (`ROBOT_ONLY` or `SHARED`) when it is not `PEDESTRIAN`
+  ([ADR-0049](docs/docs/adr/0049-zone-traffic-mode.md)); neither surface has a
+  tool or skill to declare it — that is the REST command's job.
 - `travel_distance`: `{from, to}` (seven-segment location codes) returns the
   shortest map distance in metres, flagged `estimated` when any leg used a
   bay-pitch fallback.

@@ -15,6 +15,9 @@ description: "ADR 0049 — Zone gains an optional traffic mode: PEDESTRIAN (the 
 column changes meaning. Reuses the CloudEvents envelope of
 [ADR 0024](./0024-cloudevents-mandatory-envelope.md) and the Published
 Language rules of [ADR 0013](./0013-first-published-language-consumer.md).
+Amended 2026-12-03 as the contract was published: the request body is read
+strictly, the mode is on every zone read (REST and the read-only agent
+surfaces), and the event is in the CloudEvents catalogue (decision 4).
 
 ## Context
 
@@ -68,9 +71,25 @@ zone apart. Every zone that exists today is a zone people work in.
    `422 unknown-traffic-mode`). Like the handling-unit `PUT` it
    is naturally idempotent and takes no `Idempotency-Key`. The
    travel-graph read carries the mode and lets a consumer tell a
-   walker's route from a robot's. No routing behaviour changes in this
-   context: it still publishes structure and answers distance questions;
-   the fleet controller and material-flow control decide who goes where.
+   walker's route from a robot's. Every zone read does — `GET
+   /zones/{zoneId}`, the site's zone list, the site layout and the zone
+   grid — and so do the read-only agent surfaces that return a zone (the
+   MCP `get_site_layout`, `get_zone_grid` and `get_zone_travel_graph`
+   tools and the A2A `site_layout` skill), through the same rule: the
+   field is omitted while the zone is `PEDESTRIAN`, so a zone that existed
+   before this decision reads exactly as it did. No tool and no skill is
+   added: both surfaces stay read-only, and declaring the mode is the REST
+   command's job alone. The request body is read strictly — one JSON
+   object carrying exactly `trafficMode`; an unknown field, a key that
+   differs from it only by case, data after the object or an empty body is
+   `400 malformed-request-body` — because this is the first route whose
+   contract is published with that rule; the routes that predate it keep
+   their lenient reading, so no request they accepted is refused. The
+   event's type is a row of the CloudEvents catalogue
+   ([ADR 0024](./0024-cloudevents-mandatory-envelope.md)). No routing
+   behaviour changes in this context: it still publishes structure and
+   answers distance questions; the fleet controller and material-flow
+   control decide who goes where.
 5. **Storage.** Migration `0015`: `zones.traffic_mode TEXT NOT NULL
    DEFAULT 'PEDESTRIAN' CHECK (traffic_mode IN ('PEDESTRIAN',
    'ROBOT_ONLY', 'SHARED'))`.

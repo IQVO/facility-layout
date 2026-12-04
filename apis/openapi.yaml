@@ -3767,6 +3767,12 @@ components:
           example: false
         status:
           $ref: "#/components/schemas/Status"
+        trafficMode:
+          allOf:
+            - $ref: "#/components/schemas/TrafficMode"
+          description: >-
+            Who may work in the zone (ADR-0049), omitted when the zone is
+            `PEDESTRIAN` — the same optional field as on the Zone itself.
         aisles:
           type: array
           description: The zone's aisles, in SequenceHint walk order.

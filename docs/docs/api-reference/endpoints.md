@@ -61,6 +61,7 @@ needs — and a `Direction`.
 | `GET` | `/zones/{zoneId}/aisles` | [List a zone's aisles, in walk order](./rest/list-aisles.api.mdx) | `200` |
 | `GET` | `/zones/{zoneId}/aisles/{aisleCode}` | [Get one aisle](./rest/get-aisle.api.mdx) | `200` |
 | `PUT` | `/zones/{zoneId}/aisles/{aisleCode}/geometry` | [Set an aisle's travel centreline](./rest/set-aisle-geometry.api.mdx) | `200` |
+| `PUT` | `/zones/{zoneId}/traffic-mode` | [Declare who may work in a zone](./rest/declare-zone-traffic-mode.api.mdx) | `200` (strict body; ADR-0049) |
 | `POST` | `/zones/{zoneId}/cross-aisles` | [Register a connection between two aisles](./rest/register-cross-aisle.api.mdx) | `201` (no `Location`) |
 | `GET` | `/zones/{zoneId}/cross-aisles` | [List a zone's cross-aisles](./rest/list-cross-aisles.api.mdx) | `200` |
 

@@ -107,11 +107,13 @@ below), e2e test harnesses, and the `.dlq` topics.
 | — | `order-management`, `process-path-management`, `labor-performance`, `network-fulfillment`, `product-master` | no relationship | — | **Absent** — no client of this context's REST/MCP surface and no consumer of its topics on `develop`; `product-master` (SKU master data, the third `wms` context) neither calls this service nor consumes `warehouse.facility.events`, and this service consumes nothing from it | org-wide code search for `FACILITY_LAYOUT` and `warehouse.facility.events` |
 | — | anything **this** context calls | — | — | **Deliberately absent** — `facility-layout` has no outbound adapter to another service, ever | `internal/adapters/outbound/` holds only Postgres, memory, Kafka publishers, telemetry, boot-retry and analytics-store adapters |
 
-On `warehouse.facility.events`, nine of the fifteen event types have no
+On `warehouse.facility.events`, ten of the sixteen event types have no
 external consumer today: `SiteRegistered`, `SiteRoleChanged`,
 `AisleRegistered`, `LocationTypeRegistered`, `PlacementRuleDefined`,
-`FacilityLayoutImported`, `AisleGeometryUpdated`, `FixedStructureRegistered`
-and `CrossAisleRegistered`. The consumed six are `ZoneRegistered`,
+`FacilityLayoutImported`, `AisleGeometryUpdated`, `FixedStructureRegistered`,
+`CrossAisleRegistered` and `ZoneTrafficModeDeclared` ([ADR 0049](../adr/0049-zone-traffic-mode.md):
+a fleet controller or material-flow control that needs to know who may work in a
+zone will consume it, none does yet). The consumed six are `ZoneRegistered`,
 `LocationSlotRegistered`, `LocationSlotDecommissioned`,
 `LocationSlotHandlingUnitDeclared` (inventory-storage),
 `LocationGeometryUpdated` (task-interleaving) and `SiteCapabilityChanged`
