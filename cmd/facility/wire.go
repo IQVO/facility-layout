@@ -62,9 +62,10 @@ func newServer(a adapterSet, clock ports.Clock, locationMetrics ports.LocationMe
 		},
 		ListSiteRoleTransferDefaults: &usecases.ListSiteRoleTransferDefaults{},
 
-		RegisterZone: &usecases.RegisterZone{Sites: a.sites, Zones: a.zones, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork, GLNs: a.glns},
-		GetZone:      &usecases.GetZone{Zones: a.zones},
-		ListZones:    &usecases.ListZones{Sites: a.sites, Zones: a.zones},
+		RegisterZone:           &usecases.RegisterZone{Sites: a.sites, Zones: a.zones, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork, GLNs: a.glns},
+		GetZone:                &usecases.GetZone{Zones: a.zones},
+		ListZones:              &usecases.ListZones{Sites: a.sites, Zones: a.zones},
+		DeclareZoneTrafficMode: &usecases.DeclareZoneTrafficMode{Zones: a.zones, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 
 		RegisterAisle: &usecases.RegisterAisle{Zones: a.zones, Aisles: a.aisles, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		GetAisle:      &usecases.GetAisle{Aisles: a.aisles},

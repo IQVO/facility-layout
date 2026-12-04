@@ -196,6 +196,7 @@ answer it today; its class is still declared. A slug that several sentinels shar
 | `unknown-spot-kind` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `unknown-status` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `unknown-temperature-class` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
+| `unknown-traffic-mode` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `unknown-travel-waypoint` | 422 | RETRYABLE | `GET /distance` only (`travel/graph.go:190`, `:193`): the graph has no waypoint for the aisle/bay yet; not keyed. |
 | `work-center-activities-required` | 422 | RETRYABLE | Same (`slot/functional.go:123`) (J4). |
 | `zone-mismatch` | 422 | FINAL | `slot/location_slot.go:110-111`: compares the zone id derived from the location code with the attributes of the zone found by that same id: an invariant of the code, never raised in practice (J7). |

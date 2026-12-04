@@ -1020,6 +1020,82 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /zones/{zoneId}/traffic-mode:
+    put:
+      operationId: declareZoneTrafficMode
+      summary: Declare who may work in a zone
+      description: >-
+        Declares the zone's traffic mode (ADR-0049): `PEDESTRIAN` (people
+        work in it), `ROBOT_ONLY` (robots work in it; a person enters only
+        under an area restriction) or `SHARED` (both, under limits). The zone
+        must already exist and must not be Decommissioned. When the mode
+        differs from the current one, ZoneTrafficModeDeclared (new and
+        previous mode) is published through the transactional outbox.
+        Repeating the current mode is an idempotent no-op: 200, no write, no
+        event, so no Idempotency-Key is needed, like the geometry PUTs. An
+        unknown or missing mode is 422 `unknown-traffic-mode`.
+
+        The body is read like every other request body of this API: a
+        property the request schema does not describe is ignored, not
+        refused; a body that cannot be read as one JSON object (empty, not
+        JSON, an array) is 400 `malformed-request-body`.
+
+        None of this is a safety function: a person is protected by the
+        robot's own safety-rated scanner, and the fleet controller — not
+        this context — decides who goes where. This context publishes the
+        structure; routing never changes here.
+      tags: [Zones]
+      parameters:
+        - $ref: "#/components/parameters/ZoneId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeclareZoneTrafficModeRequest"
+            example:
+              trafficMode: ROBOT_ONLY
+      responses:
+        "200":
+          description: The zone after the declaration (or unchanged, for a repeat), in the `GET /zones/{zoneId}` shape.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Zone"
+              example:
+                zoneId: WH1-STOR-AMB
+                siteCode: WH1
+                areaCode: STOR
+                zoneCode: AMB
+                temperatureClass: Ambient
+                hazmat: false
+                status: Active
+                bayPitchM: 1.2
+                levelPitchM: 1.5
+                trafficMode: ROBOT_ONLY
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          description: >-
+            `unknown-traffic-mode`: the mode is not one of `PEDESTRIAN`,
+            `ROBOT_ONLY`, `SHARED` (missing included). Nothing was written.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://errors.facility-layout.warehouse-systems.dev/unknown-traffic-mode
+                title: Traffic mode must be one of PEDESTRIAN, ROBOT_ONLY, SHARED
+                status: 422
+                detail: traffic mode must be one of PEDESTRIAN, ROBOT_ONLY, SHARED
+                instance: /zones/WH1-STOR-AMB/traffic-mode
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /zones/{zoneId}/grid:
     get:
       operationId: getZoneGrid
@@ -2882,6 +2958,16 @@ components:
           example: 1.5
         gln:
           $ref: "#/components/schemas/Gln"
+        trafficMode:
+          allOf:
+            - $ref: "#/components/schemas/TrafficMode"
+          description: >-
+            Who may work in the zone (ADR-0049). Omitted when the zone is
+            `PEDESTRIAN` — the default and what every zone meant before the
+            field existed — so a consumer that ignores unknown fields sees
+            exactly the zone it saw before. Declare it with
+            `PUT /zones/{zoneId}/traffic-mode`; `ZoneRegistered` never
+            carries it (a zone is always registered `PEDESTRIAN`).
 
     RegisterZoneRequest:
       type: object
@@ -3034,6 +3120,28 @@ components:
         handlingUnit:
           $ref: "#/components/schemas/HandlingUnit"
 
+    TrafficMode:
+      type: string
+      enum: [PEDESTRIAN, ROBOT_ONLY, SHARED]
+      description: >-
+        Who may work in a zone (ADR-0049). `PEDESTRIAN`: people work in it
+        (the default; every zone before ADR-0049). `ROBOT_ONLY`: robots work
+        in it; a person enters only under an area restriction. `SHARED`:
+        people and robots share it under limits. A structural fact about the
+        building, not a safety function: it never moves a robot or a person.
+      example: ROBOT_ONLY
+
+    DeclareZoneTrafficModeRequest:
+      type: object
+      description: >-
+        The body of `PUT /zones/{zoneId}/traffic-mode`. Like every request
+        schema of this API it does not close its properties: a key it does
+        not describe is ignored, not refused.
+      required: [trafficMode]
+      properties:
+        trafficMode:
+          $ref: "#/components/schemas/TrafficMode"
+
     SetAisleGeometryRequest:
       type: object
       required: [centreline]
@@ -3183,6 +3291,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TravelEdge"
+        trafficMode:
+          allOf:
+            - $ref: "#/components/schemas/TrafficMode"
+          description: >-
+            Who may work in the zone the graph belongs to (ADR-0049), so a
+            consumer planning a walker's route and one planning a robot's
+            can tell the two kinds of zone apart from the same read. Omitted
+            when the zone is `PEDESTRIAN`, as on the Zone itself.
 
     TravelDistance:
       type: object
@@ -3652,6 +3768,12 @@ components:
           example: false
         status:
           $ref: "#/components/schemas/Status"
+        trafficMode:
+          allOf:
+            - $ref: "#/components/schemas/TrafficMode"
+          description: >-
+            Who may work in the zone (ADR-0049), omitted when the zone is
+            `PEDESTRIAN` — the same optional field as on the Zone itself.
         aisles:
           type: array
           description: The zone's aisles, in SequenceHint walk order.

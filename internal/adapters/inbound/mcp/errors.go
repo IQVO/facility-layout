@@ -84,6 +84,7 @@ var errorCatalog = []errorEntry{
 	{aisle.ErrCrossAisleAlreadyDecommissioned, slugAlreadyDecommissioned},
 	{site.ErrAlreadyDecommissioned, slugAlreadyDecommissioned},
 	{zone.ErrAlreadyDecommissioned, slugAlreadyDecommissioned},
+	{zone.ErrZoneDecommissioned, slugAlreadyDecommissioned},
 	{slot.ErrAlreadyDecommissioned, slugAlreadyDecommissioned},
 	{slot.ErrSlotDecommissioned, slugAlreadyDecommissioned},
 
@@ -97,6 +98,7 @@ var errorCatalog = []errorEntry{
 	{shared.ErrUnknownTemperatureClass, "unknown-temperature-class"},
 	{shared.ErrUnknownDirection, "unknown-direction"},
 	{shared.ErrUnknownHandlingUnit, "unknown-handling-unit"},
+	{shared.ErrUnknownTrafficMode, "unknown-traffic-mode"},
 	{shared.ErrInvalidGLN, "invalid-gln"},
 	{shared.ErrUnknownSpotKind, "unknown-spot-kind"},
 	{slot.ErrSpotKindNotAllowed, "spot-kind-not-allowed"},

@@ -120,6 +120,7 @@ func (w *world) start() {
 		RegisterZone:                 &usecases.RegisterZone{Sites: sites, Zones: zones, Events: publisher, Clock: clock, GLNs: glns},
 		GetZone:                      &usecases.GetZone{Zones: zones},
 		ListZones:                    &usecases.ListZones{Sites: sites, Zones: zones},
+		DeclareZoneTrafficMode:       &usecases.DeclareZoneTrafficMode{Zones: zones, Events: publisher, Clock: clock},
 		RegisterAisle:                &usecases.RegisterAisle{Zones: zones, Aisles: aisles, Events: publisher, Clock: clock},
 		GetAisle:                     &usecases.GetAisle{Aisles: aisles},
 		ListAisles:                   &usecases.ListAisles{Zones: zones, Aisles: aisles},

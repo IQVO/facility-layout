@@ -90,6 +90,7 @@ field is removed; `dataschema` replaces it.
 | `com.warehouse.wms.facility-layout.site.SiteRegistered` | `siteCode` | `siteCode` |
 | `com.warehouse.wms.facility-layout.site.SiteCapabilityChanged` | `site_code` | `site_code` |
 | `com.warehouse.wms.facility-layout.zone.ZoneRegistered` | `zoneId` | `zoneId` |
+| `com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared` | `zoneId` | `zoneId` (ADR 0049) |
 | `com.warehouse.wms.facility-layout.aisle.AisleRegistered` | `aisleId` | `aisleId` |
 | `com.warehouse.wms.facility-layout.aisle.AisleGeometryUpdated` | `aisleId` | event type (unchanged) |
 | `com.warehouse.wms.facility-layout.locationtype.LocationTypeRegistered` | `locationType` | `locationType` |

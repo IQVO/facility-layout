@@ -177,6 +177,7 @@ const sidebars: SidebarsConfig = {
         'adr/0046-idempotency-replay-classes',
         'adr/0047-concurrent-creation-race',
         'adr/0048-automated-storage-location-type',
+        'adr/0049-zone-traffic-mode',
       ],
     },
   ],

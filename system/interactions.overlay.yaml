@@ -186,6 +186,40 @@ interactions:
       criticality: best-effort
       onFailure: outbox-retry
 
+  # --- DeclareZoneTrafficMode / ZoneTrafficModeDeclared
+  - id: declare-zone-traffic-mode-publish-zone-traffic-mode-declared
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared }
+    business:
+      capability: facility.zone-layout
+      process: zone-traffic-mode-declaration
+      useCase: DeclareZoneTrafficMode
+      triggers:
+        - { kind: api, via: rest, ref: declareZoneTrafficMode, actor: human:facility-operator }
+      purpose: Announce that a zone's traffic mode (PEDESTRIAN, ROBOT_ONLY or SHARED) was declared, with the previous mode.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: declare-zone-traffic-mode-publish-zone-traffic-mode-declared-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared }
+    business:
+      capability: facility.zone-layout
+      process: zone-traffic-mode-declaration
+      useCase: DeclareZoneTrafficMode
+      triggers:
+        - { kind: api, via: rest, ref: declareZoneTrafficMode, actor: human:facility-operator }
+      purpose: Analytics copy of ZoneTrafficModeDeclared for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
   # --- RegisterAisle / AisleRegistered
   - id: register-aisle-publish-aisle-registered
     technology: event.publish

@@ -115,6 +115,18 @@ type locationSlotDecommissionedData struct {
 	LocationCode string `json:"locationCode"`
 }
 
+// zoneTrafficModeDeclaredData is the wire shape of ADR-0049's traffic-mode
+// event. Both modes are always present: the zone is never without one, so
+// there is no omitempty here.
+type zoneTrafficModeDeclaredData struct {
+	wireEnvelope
+	ZoneID              string    `json:"zoneId"`
+	SiteCode            string    `json:"siteCode"`
+	TrafficMode         string    `json:"trafficMode"`
+	PreviousTrafficMode string    `json:"previousTrafficMode"`
+	DeclaredAt          time.Time `json:"declaredAt"`
+}
+
 type facilityLayoutImportedData struct {
 	wireEnvelope
 	RowsSubmitted int `json:"rowsSubmitted"`
@@ -183,6 +195,40 @@ func siteWireData(env wireEnvelope, event shared.DomainEvent) (any, bool) {
 	}
 }
 
+// zoneWireData maps the Zone aggregate's events (registration and traffic
+// mode) to their wire DTOs; ok is false for any other event.
+func zoneWireData(env wireEnvelope, event shared.DomainEvent) (any, bool) {
+	switch e := event.(type) {
+	case shared.ZoneRegistered:
+		return zoneRegisteredData{env, e.ZoneID, e.SiteCode, e.AreaCode, e.ZoneCode, string(e.TemperatureClass), e.Hazmat, string(e.GLN)}, true
+	case shared.ZoneTrafficModeDeclared:
+		return zoneTrafficModeDeclaredData{env, e.ZoneID, e.SiteCode, string(e.TrafficMode), string(e.PreviousTrafficMode), e.DeclaredAt}, true
+	default:
+		return nil, false
+	}
+}
+
+// slotWireData maps the LocationSlot aggregate's events (registration and
+// its additive attributes, the handling-unit declaration, the geometry
+// update, the decommission and the bulk import that registers slots in
+// batches) to their wire DTOs; ok is false for any other event.
+func slotWireData(env wireEnvelope, event shared.DomainEvent) (any, bool) {
+	switch e := event.(type) {
+	case shared.LocationSlotRegistered:
+		return locationSlotRegisteredData{env, e.LocationCode, e.AisleID, e.ZoneID, e.LocationType, e.Role, e.DockFlow, e.Activities, e.MaxWeightKg, e.MaxVolumeM3, string(e.HandlingUnit), string(e.GLN), string(e.SpotKind)}, true
+	case shared.LocationSlotHandlingUnitDeclared:
+		return locationSlotHandlingUnitDeclaredData{env, e.LocationCode, string(e.HandlingUnit), e.DeclaredAt}, true
+	case shared.LocationSlotDecommissioned:
+		return locationSlotDecommissionedData{env, e.LocationCode}, true
+	case shared.FacilityLayoutImported:
+		return facilityLayoutImportedData{env, e.RowsSubmitted, e.SlotsImported, e.RowsRejected}, true
+	case shared.LocationGeometryUpdated:
+		return locationGeometryUpdatedData{env, e.LocationCode, e.XM, e.YM, e.ZM, e.WidthM, e.DepthM, e.HeightM, e.PickSequence}, true
+	default:
+		return nil, false
+	}
+}
+
 // WireData maps a domain event to its JSON wire DTO: the value marshalled
 // as the CloudEvent `data` (and as the log publisher's payload). An event
 // type with no DTO is an error rather than a silent fallback to reflection
@@ -193,25 +239,19 @@ func WireData(event shared.DomainEvent) (any, error) {
 	if data, ok := siteWireData(env, event); ok {
 		return data, nil
 	}
+	if data, ok := zoneWireData(env, event); ok {
+		return data, nil
+	}
+	if data, ok := slotWireData(env, event); ok {
+		return data, nil
+	}
 	switch e := event.(type) {
-	case shared.ZoneRegistered:
-		return zoneRegisteredData{env, e.ZoneID, e.SiteCode, e.AreaCode, e.ZoneCode, string(e.TemperatureClass), e.Hazmat, string(e.GLN)}, nil
 	case shared.AisleRegistered:
 		return aisleRegisteredData{env, e.AisleID, e.ZoneID, e.AisleCode, e.SequenceHint, string(e.Direction)}, nil
 	case shared.LocationTypeRegistered:
 		return locationTypeRegisteredData{env, e.LocationType, e.Role, e.MaxWeightKg, e.MaxVolumeM3}, nil
 	case shared.PlacementRuleDefined:
 		return placementRuleDefinedData{env, e.RuleID, e.LocationType, e.Effect, e.Predicate}, nil
-	case shared.LocationSlotRegistered:
-		return locationSlotRegisteredData{env, e.LocationCode, e.AisleID, e.ZoneID, e.LocationType, e.Role, e.DockFlow, e.Activities, e.MaxWeightKg, e.MaxVolumeM3, string(e.HandlingUnit), string(e.GLN), string(e.SpotKind)}, nil
-	case shared.LocationSlotHandlingUnitDeclared:
-		return locationSlotHandlingUnitDeclaredData{env, e.LocationCode, string(e.HandlingUnit), e.DeclaredAt}, nil
-	case shared.LocationSlotDecommissioned:
-		return locationSlotDecommissionedData{env, e.LocationCode}, nil
-	case shared.FacilityLayoutImported:
-		return facilityLayoutImportedData{env, e.RowsSubmitted, e.SlotsImported, e.RowsRejected}, nil
-	case shared.LocationGeometryUpdated:
-		return locationGeometryUpdatedData{env, e.LocationCode, e.XM, e.YM, e.ZM, e.WidthM, e.DepthM, e.HeightM, e.PickSequence}, nil
 	case shared.AisleGeometryUpdated:
 		return aisleGeometryUpdatedData{env, e.AisleID, e.StartXM, e.StartYM, e.StartZM, e.EndXM, e.EndYM, e.EndZM, e.LengthM}, nil
 	case shared.FixedStructureRegistered:

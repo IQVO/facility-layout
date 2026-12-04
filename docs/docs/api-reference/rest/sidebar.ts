@@ -84,6 +84,12 @@ const sidebar: SidebarsConfig = {
           label: "Get one zone",
           className: "api-method get",
         },
+        {
+          type: "doc",
+          id: "api-reference/rest/declare-zone-traffic-mode",
+          label: "Declare who may work in a zone",
+          className: "api-method put",
+        },
       ],
     },
     {

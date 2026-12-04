@@ -166,6 +166,7 @@ channels:
           - $ref: '#/components/messages/siteCapabilityChanged'
           - $ref: '#/components/messages/siteRoleChanged'
           - $ref: '#/components/messages/zoneRegistered'
+          - $ref: '#/components/messages/zoneTrafficModeDeclared'
           - $ref: '#/components/messages/aisleRegistered'
           - $ref: '#/components/messages/locationTypeRegistered'
           - $ref: '#/components/messages/placementRuleDefined'
@@ -216,6 +217,7 @@ channels:
           - $ref: '#/components/messages/siteCapabilityChanged'
           - $ref: '#/components/messages/siteRoleChanged'
           - $ref: '#/components/messages/zoneRegistered'
+          - $ref: '#/components/messages/zoneTrafficModeDeclared'
           - $ref: '#/components/messages/aisleRegistered'
           - $ref: '#/components/messages/locationTypeRegistered'
           - $ref: '#/components/messages/placementRuleDefined'
@@ -598,6 +600,95 @@ components:
                           consumer tolerates both. Unique across every site,
                           zone and slot.
                         example: '5412345000013'
+
+    zoneTrafficModeDeclared:
+      x-no-consumer-reason: "Published Language fact; consumed on demand"
+      name: ZoneTrafficModeDeclared
+      contentType: application/cloudevents+json
+      title: Zone traffic mode declared
+      tags: [{ name: zone }]
+      summary: A zone's traffic mode (PEDESTRIAN, ROBOT_ONLY or SHARED) was declared or changed.
+      description: >-
+        Raised by `DeclareZoneTrafficMode` (ADR-0049), i.e.
+        `PUT /zones/{zoneId}/traffic-mode`, whenever the declared mode
+        differs from the zone's current one; declaring the current mode
+        publishes nothing. The zone is identified by `zoneId`, exactly as in
+        `ZoneRegistered`, which never carries the mode (a zone is always
+        registered PEDESTRIAN and its mode is declared after). CloudEvents
+        `subject` and Kafka key: `zoneId` (same partition as that zone's
+        `ZoneRegistered`). A consumer keeping a per-zone copy applies
+        last-write-wins per `zoneId`: `PEDESTRIAN` from `ZoneRegistered`
+        implicitly, and every `ZoneTrafficModeDeclared` thereafter. This is
+        a structural fact about the building, not a safety function and not
+        a reservation: the fleet controller decides who goes where.
+      examples:
+        - name: zoneDeclaredRobotOnly
+          summary: A pick aisle's mode changes from PEDESTRIAN to ROBOT_ONLY
+          payload:
+            specversion: "1.0"
+            id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+            source: "/warehouse/facility-layout"
+            type: "com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared"
+            subject: "WH1-STOR-AMB"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:facility-layout:events:ZoneTrafficModeDeclared:v1"
+            time: "2026-02-03T04:05:06Z"
+            data:
+              eventName: "ZoneTrafficModeDeclared"
+              eventType: "com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared"
+              occurredAt: "2026-02-03T04:05:06Z"
+              zoneId: "WH1-STOR-AMB"
+              siteCode: "WH1"
+              trafficMode: "ROBOT_ONLY"
+              previousTrafficMode: "PEDESTRIAN"
+              declaredAt: "2026-02-03T04:05:06Z"
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/cloudEvent'
+          - type: object
+            properties:
+              type:
+                const: com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared
+              dataschema:
+                const: urn:warehouse:facility-layout:events:ZoneTrafficModeDeclared:v1
+              data:
+                allOf:
+                  - $ref: '#/components/schemas/eventDataBase'
+                  - type: object
+                    required: [zoneId, siteCode, trafficMode, previousTrafficMode, declaredAt]
+                    properties:
+                      zoneId:
+                        type: string
+                        description: >-
+                          The zone the mode was declared on, the same
+                          `SITE-AREA-ZONE` id as in `ZoneRegistered`.
+                        example: WH1-STOR-AMB
+                      siteCode:
+                        type: string
+                        description: The Site the zone is scoped to.
+                        example: WH1
+                      trafficMode:
+                        type: string
+                        enum: [PEDESTRIAN, ROBOT_ONLY, SHARED]
+                        description: >-
+                          The mode the zone now has: `PEDESTRIAN` (people
+                          work in it), `ROBOT_ONLY` (robots work in it; a
+                          person enters only under an area restriction) or
+                          `SHARED` (both, under limits).
+                        example: ROBOT_ONLY
+                      previousTrafficMode:
+                        type: string
+                        enum: [PEDESTRIAN, ROBOT_ONLY, SHARED]
+                        description: >-
+                          The mode the zone had before this declaration.
+                          `PEDESTRIAN` for the first declaration on a zone,
+                          since every zone is registered PEDESTRIAN.
+                        example: PEDESTRIAN
+                      declaredAt:
+                        type: string
+                        format: date-time
+                        description: When the mode was declared (equals `occurredAt`).
+                        example: '2026-02-03T04:05:06Z'
 
     aisleRegistered:
       x-no-consumer-reason: "Published Language fact; consumed on demand"

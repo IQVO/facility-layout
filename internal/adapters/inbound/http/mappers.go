@@ -79,7 +79,18 @@ func toZoneResponse(z *zone.Zone) zoneResponse {
 		BayPitchM:        z.BayPitchM(),
 		LevelPitchM:      z.LevelPitchM(),
 		GLN:              string(z.GLN()),
+		TrafficMode:      trafficModeWire(z.TrafficMode()),
 	}
+}
+
+// trafficModeWire is the wire form of a zone's traffic mode (ADR-0049): the
+// enum value when the zone is not PEDESTRIAN, "" — omitted — when it is, so
+// every zone that existed before the field serialises exactly as before.
+func trafficModeWire(mode shared.TrafficMode) string {
+	if mode == shared.TrafficModePedestrian {
+		return ""
+	}
+	return string(mode)
 }
 
 func toAisleResponse(a *aisle.Aisle) aisleResponse {

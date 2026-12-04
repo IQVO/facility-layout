@@ -32,6 +32,25 @@ func (s *Server) handleRegisterZone(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, toZoneResponse(registered))
 }
 
+// handleDeclareZoneTrafficMode answers PUT /zones/{zoneId}/traffic-mode
+// (ADR-0049): it records who may work in the zone and returns the zone in
+// the shape GET /zones/{zoneId} already returns. Declaring the mode the zone
+// has is a no-op, so the PUT is idempotent by nature and takes no
+// Idempotency-Key, like the geometry and handling-unit PUTs. The body is
+// read like every other route's (decodeJSON); the command validates the mode.
+func (s *Server) handleDeclareZoneTrafficMode(w http.ResponseWriter, r *http.Request) {
+	var req declareTrafficModeRequest
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	updated, err := s.DeclareZoneTrafficMode.Execute(r.Context(), chi.URLParam(r, "zoneId"), req.TrafficMode)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toZoneResponse(updated))
+}
+
 func (s *Server) handleListZones(w http.ResponseWriter, r *http.Request) {
 	limit, after, ok := pageParams(w, r)
 	if !ok {

@@ -182,6 +182,7 @@ verified in their own repositories' `develop` (see the
 | Operator / REST client | DecommissionLocationSlot | Command | REST `POST /locations/{locationCode}/decommissionings` | Customer of own OHS |
 | Operator / REST client | SetLocationGeometry | Command | REST `PUT /locations/{locationCode}/geometry` | Customer of own OHS |
 | Operator / REST client | SetAisleGeometry | Command | REST `PUT /zones/{zoneId}/aisles/{aisleCode}/geometry` | Customer of own OHS |
+| Operator / REST client | DeclareZoneTrafficMode | Command | REST `PUT /zones/{zoneId}/traffic-mode` ([ADR 0049](../adr/0049-zone-traffic-mode.md)) | Customer of own OHS |
 | Operator / REST client | RegisterCrossAisle | Command | REST `POST /zones/{zoneId}/cross-aisles` | Customer of own OHS |
 | Operator / REST client | RegisterFixedStructure | Command | REST `POST /sites/{siteCode}/structures` | Customer of own OHS |
 | Operator / REST client | ChangeSiteTransferCapability | Command | REST `PUT /sites/{siteCode}/transfer-capability` ([ADR 0035](../adr/0035-site-transfer-capability-command.md)) | Customer of own OHS |
@@ -213,7 +214,7 @@ Every domain event goes to **both** topics
 | `task-interleaving` (layout copy) | LocationGeometryUpdated | Event | Kafka `warehouse.facility.events` — `com.warehouse.wms.facility-layout.locationslot.LocationGeometryUpdated` | OHS + PL (U) → Conformist + ACL (D) |
 | `network-inventory-planning` (`SiteCapabilityConsumer`) | SiteCapabilityChanged | Event | Kafka `warehouse.facility.events` — `com.warehouse.wms.facility-layout.site.SiteCapabilityChanged` (snake_case payload, ADR 0035) | OHS + PL (U) → Conformist + ACL (D) |
 | own `cmd/facility-projector` | SiteRegistered, ZoneRegistered, AisleRegistered, LocationTypeRegistered, PlacementRuleDefined, LocationSlotRegistered, LocationSlotDecommissioned, FacilityLayoutImported | Event | Kafka `warehouse.facility.analytics` — same `type` strings, `dataschema` `urn:warehouse:facility-layout:analytics:<EventName>:v1` | same context |
-| no consumer yet | SiteRegistered, AisleRegistered, LocationTypeRegistered, PlacementRuleDefined, FacilityLayoutImported | Event | Kafka `warehouse.facility.events` — `...site.SiteRegistered`, `...aisle.AisleRegistered`, `...locationtype.LocationTypeRegistered`, `...placementrule.PlacementRuleDefined`, `...locationslot.FacilityLayoutImported` | OHS + PL |
+| no consumer yet | SiteRegistered, AisleRegistered, LocationTypeRegistered, PlacementRuleDefined, FacilityLayoutImported, ZoneTrafficModeDeclared | Event | Kafka `warehouse.facility.events` — `...site.SiteRegistered`, `...aisle.AisleRegistered`, `...locationtype.LocationTypeRegistered`, `...placementrule.PlacementRuleDefined`, `...locationslot.FacilityLayoutImported`, `...zone.ZoneTrafficModeDeclared` ([ADR 0049](../adr/0049-zone-traffic-mode.md)) | OHS + PL |
 | no consumer yet | AisleGeometryUpdated, FixedStructureRegistered, CrossAisleRegistered | Event | Kafka `warehouse.facility.events` — `...aisle.AisleGeometryUpdated`, `...structure.FixedStructureRegistered`, `...crossaisle.CrossAisleRegistered` | OHS + PL |
 
 This context sends **no** command or query to any other context: there is
@@ -298,7 +299,7 @@ Top terms:
 - There is no use case that sets `UnderMaintenance`, decommissions a Site,
   Zone, Aisle or CrossAisle, or deletes a placement rule — the methods exist
   on the aggregates but nothing exposes them.
-- Nine of the fifteen event types have no external consumer. Is the
+- Ten of the sixteen event types have no external consumer. Is the
   geometry Published Language worth its contract cost? Only
   `task-interleaving` consumes one geometry event (`LocationGeometryUpdated`);
   `wes-work-planning` still reads distance over REST.

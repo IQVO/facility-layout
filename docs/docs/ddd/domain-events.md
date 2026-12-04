@@ -2,12 +2,12 @@
 id: domain-events
 title: Domain events
 sidebar_label: Domain events
-description: The fifteen past-tense facts this context publishes, their CloudEvents type convention, their payload shapes, and who consumes them.
+description: The sixteen past-tense facts this context publishes, their CloudEvents type convention, their payload shapes, and who consumes them.
 ---
 
 # Domain events
 
-This bounded context emits fifteen past-tense domain events. Together they are
+This bounded context emits sixteen past-tense domain events. Together they are
 its **Published Language** — the vocabulary downstream Conformists key off.
 
 :::info[Published to Kafka, specified in AsyncAPI]
@@ -18,7 +18,7 @@ call, to the separate `warehouse.facility.analytics` topic that feeds the
 [analytical data product](../analytics/catalog-growth-report.md)
 ([ADR 0010](../adr/0010-analytical-data-product.md)). The integration topic,
 its CloudEvents 1.0 envelope
-([ADR 0024](../adr/0024-cloudevents-mandatory-envelope.md)) and all fifteen messages are specified in
+([ADR 0024](../adr/0024-cloudevents-mandatory-envelope.md)) and all sixteen messages are specified in
 [`apis/asyncapi.yaml`](https://github.com/IQVO/facility-layout/blob/main/apis/asyncapi.yaml)
 (AsyncAPI 2.6.0).
 
@@ -54,6 +54,7 @@ com.warehouse.wms.facility-layout.site.SiteRegistered
 com.warehouse.wms.facility-layout.site.SiteCapabilityChanged
 com.warehouse.wms.facility-layout.site.SiteRoleChanged
 com.warehouse.wms.facility-layout.zone.ZoneRegistered
+com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared
 com.warehouse.wms.facility-layout.aisle.AisleRegistered
 com.warehouse.wms.facility-layout.locationtype.LocationTypeRegistered
 com.warehouse.wms.facility-layout.placementrule.PlacementRuleDefined
@@ -98,7 +99,7 @@ Every event embeds the same base, serialized as:
 `time.Now()` inside the domain — which is what makes event timestamps
 deterministic in tests.
 
-## The fifteen events
+## The sixteen events
 
 ### SiteRegistered
 
@@ -159,6 +160,27 @@ A behavioral zone was added inside a Site's area.
 | `temperatureClass` | `Ambient` \| `Chilled` \| `Frozen` |
 | `hazmat` | boolean |
 | `gln` | string — the zone's GS1 Global Location Number; omitted when none was recorded (additive, [ADR 0045](../adr/0045-gs1-location-identity.md)) |
+
+The event never carries a traffic mode: a zone is always registered
+`PEDESTRIAN` and its mode is declared after ([ADR 0049](../adr/0049-zone-traffic-mode.md)).
+
+### ZoneTrafficModeDeclared
+
+A zone's traffic mode — who may work in it — was declared or changed
+([ADR 0049](../adr/0049-zone-traffic-mode.md)), raised by
+`PUT /zones/{zoneId}/traffic-mode` (use case `DeclareZoneTrafficMode`) once per
+real change; declaring the mode the zone already has publishes nothing. Keyed by
+`zoneId` like its `ZoneRegistered`, so it lands on the zone's partition after it.
+A structural fact about the building, not a safety function: the fleet controller
+decides who goes where.
+
+| Field | Type |
+|---|---|
+| `zoneId` | string (`WH1-STOR-AMB`) — the same identifier as in `ZoneRegistered` |
+| `siteCode` | string |
+| `trafficMode` | `PEDESTRIAN` \| `ROBOT_ONLY` \| `SHARED` — the mode the zone now has |
+| `previousTrafficMode` | `PEDESTRIAN` \| `ROBOT_ONLY` \| `SHARED` — the mode it had before (`PEDESTRIAN` for a first declaration) |
+| `declaredAt` | string — RFC 3339 instant, equals `occurredAt` |
 
 ### AisleRegistered
 
@@ -333,6 +355,7 @@ site would need an additive `siteCode` (a contract change) for no benefit
 | `com.warehouse.wms.facility-layout.site.SiteCapabilityChanged` | `site_code` | `site_code` | `ChangeSiteTransferCapability` | `network-inventory-planning` (`site_capability` read model); own projector ignores it |
 | `com.warehouse.wms.facility-layout.site.SiteRoleChanged` | `siteCode` | `siteCode` | `ChangeSiteRole` | none; own projector ignores it |
 | `com.warehouse.wms.facility-layout.zone.ZoneRegistered` | `zoneId` | `zoneId` | `RegisterZone`, `ImportFacilityLayout` | `inventory-storage`, `slotting-optimization`, `pick-face-replenishment`, `task-interleaving`, `dock-scheduling`, `yard-management`, `outbound-shipping`, own projector |
+| `com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared` | `zoneId` | `zoneId` | `DeclareZoneTrafficMode` | none yet; own projector ignores it |
 | `com.warehouse.wms.facility-layout.aisle.AisleRegistered` | `aisleId` | `aisleId` | `RegisterAisle`, `ImportFacilityLayout` | own projector |
 | `com.warehouse.wms.facility-layout.locationtype.LocationTypeRegistered` | `locationType` | `locationType` | `RegisterLocationType` | own projector |
 | `com.warehouse.wms.facility-layout.placementrule.PlacementRuleDefined` | `ruleId` | `ruleId` | `DefinePlacementRule` | own projector |
@@ -358,6 +381,7 @@ Source: `internal/domain/shared/events.go`,
 | `PublishSiteCapabilityHeartbeats` (timer, not a route) | `SiteCapabilityChanged` heartbeat per active declared site every `SITE_CAPABILITY_HEARTBEAT_INTERVAL` ([ADR 0041](../adr/0041-site-capability-heartbeat.md)) |
 | `ChangeSiteRole` | `SiteRoleChanged` (only when the role changed) |
 | `RegisterZone` | `ZoneRegistered` |
+| `DeclareZoneTrafficMode` | `ZoneTrafficModeDeclared` (only when the mode changes) |
 | `RegisterAisle` | `AisleRegistered` |
 | `RegisterLocationType` | `LocationTypeRegistered` |
 | `DefinePlacementRule` | `PlacementRuleDefined` |
