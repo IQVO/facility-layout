@@ -37,10 +37,10 @@ func (s *Server) handleRegisterZone(w http.ResponseWriter, r *http.Request) {
 // the shape GET /zones/{zoneId} already returns. Declaring the mode the zone
 // has is a no-op, so the PUT is idempotent by nature and takes no
 // Idempotency-Key, like the geometry and handling-unit PUTs. The body is
-// read strictly: one object carrying exactly the documented key.
+// read like every other route's (decodeJSON); the command validates the mode.
 func (s *Server) handleDeclareZoneTrafficMode(w http.ResponseWriter, r *http.Request) {
 	var req declareTrafficModeRequest
-	if !decodeStrictJSON(w, r, &req) {
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 	updated, err := s.DeclareZoneTrafficMode.Execute(r.Context(), chi.URLParam(r, "zoneId"), req.TrafficMode)

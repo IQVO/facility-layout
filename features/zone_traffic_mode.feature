@@ -81,11 +81,22 @@ Feature: Declaring a zone's traffic mode
       | {}                           |
 
   @bdd
-  Scenario: A body the contract does not describe is refused before the command
-    When a PUT request is sent to "/zones/WH1-STOR-AMB/traffic-mode" with the JSON body {"TrafficMode":"ROBOT_ONLY"}
+  Scenario: A property the contract does not describe is ignored, as on every other route
+    When a PUT request is sent to "/zones/WH1-STOR-AMB/traffic-mode" with the JSON body {"extra":"PEDESTRIAN","trafficMode":"ROBOT_ONLY"}
+    Then the response status is 200
+    And the response field "trafficMode" is "ROBOT_ONLY"
+    And exactly 1 "ZoneTrafficModeDeclared" domain event is published
+    And the last "ZoneTrafficModeDeclared" domain event has the field "trafficMode" equal to "ROBOT_ONLY"
+
+  @bdd
+  Scenario: An unreadable body is refused before the command
+    When a PUT request is sent to "/zones/WH1-STOR-AMB/traffic-mode" with the JSON body {"trafficMode": "ROBOT_ONLY"
     Then the response status is 400
     And the problem detail type is "malformed-request-body"
     And exactly 0 "ZoneTrafficModeDeclared" domain events are published
+    When a GET request is sent to "/zones/WH1-STOR-AMB"
+    Then the response status is 200
+    And the response has no field "trafficMode"
 
   @bdd
   Scenario: A mode for a zone that does not exist is not found

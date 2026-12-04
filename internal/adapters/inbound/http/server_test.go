@@ -38,11 +38,17 @@ func newTestServer(t *testing.T) *testServer {
 type countingZoneRepo struct {
 	ports.ZoneRepo
 	saves int
+	finds int
 }
 
 func (c *countingZoneRepo) Save(ctx context.Context, z *zone.Zone) error {
 	c.saves++
 	return c.ZoneRepo.Save(ctx, z)
+}
+
+func (c *countingZoneRepo) FindByID(ctx context.Context, id string) (*zone.Zone, error) {
+	c.finds++
+	return c.ZoneRepo.FindByID(ctx, id)
 }
 
 // testHarness is the in-memory wiring behind the test router, with the
@@ -65,8 +71,14 @@ func newTestHarness(t *testing.T) *testHarness {
 	return h
 }
 
-// zoneSaves is how many times a zone was saved through the adapter.
+// zoneSaves is how many times a zone was saved through the adapter, and
+// zoneFinds how many times one was looked up by id. DeclareZoneTrafficMode
+// looks its zone up before anything else, so in a test that only drives
+// that route a find count that did not move means the command was not
+// called.
 func (h *testHarness) zoneSaves() int { return h.zones.saves }
+
+func (h *testHarness) zoneFinds() int { return h.zones.finds }
 
 func newTestUseCases(t *testing.T) *testHarness {
 	t.Helper()

@@ -98,7 +98,8 @@ type declareHandlingUnitRequest struct {
 
 // declareTrafficModeRequest is the body of PUT /zones/{zoneId}/traffic-mode
 // (ADR-0049): the mode is required there, validated by the domain. The
-// route reads its body strictly (decodeStrictJSON): this one key, exactly.
+// route reads its body through decodeJSON like every other route, so a
+// property the schema does not describe is ignored, not refused.
 type declareTrafficModeRequest struct {
 	TrafficMode string `json:"trafficMode"`
 }

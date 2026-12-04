@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/claudioed/facility-layout/internal/domain/shared"
 )
 
 // tmZone is the zone the traffic-mode scenarios declare the mode of; it is
@@ -171,21 +173,64 @@ func TestDeclareZoneTrafficMode_UnknownMode(t *testing.T) {
 	h.assertTrafficModeEvents(t, 0)
 }
 
-func TestDeclareZoneTrafficMode_MalformedBody(t *testing.T) {
+// readableTrafficModeBodies are request bodies that must reach the command,
+// each with the mode the command must see. The route reads its body through
+// decodeJSON like every other route (pinned on the reader itself by
+// TestDecodeJSON_ReadsTheBodyAsEncodingJSONDoes), so encoding/json's reading
+// applies here too: an unknown property is ignored, a key is matched
+// case-insensitively and the first JSON document is read on its own.
+var readableTrafficModeBodies = map[string]struct {
+	body string
+	want string
+}{
+	"an unknown property next to trafficMode":          {`{"extra":"PEDESTRIAN","trafficMode":"ROBOT_ONLY"}`, "ROBOT_ONLY"},
+	"a key that differs from trafficMode by case only": {`{"TrafficMode":"SHARED"}`, "SHARED"},
+	"a lower-case key":      {`{"trafficmode":"SHARED"}`, "SHARED"},
+	"data after the object": {`{"trafficMode":"SHARED"} {"trafficMode":"ROBOT_ONLY"}`, "SHARED"},
+}
+
+func TestDeclareZoneTrafficMode_BodyIsReadLikeEveryOtherRoute(t *testing.T) {
+	for name, tc := range readableTrafficModeBodies {
+		t.Run(name, func(t *testing.T) {
+			h := newTestHarness(t)
+			h.seedStorageAisle()
+
+			resp := h.doRaw(http.MethodPut, "/zones/"+tmZone+"/traffic-mode", tc.body).assertStatus(t, http.StatusOK)
+			if mode, ok := zoneTrafficMode(t, resp); !ok || mode != tc.want {
+				t.Fatalf("trafficMode = %q (present=%v), want %q: the command did not see only trafficMode: %s", mode, ok, tc.want, string(resp.body))
+			}
+			// What the command saw is what it announced: one event, with that mode and no other.
+			h.assertTrafficModeEvents(t, 1)
+			events := h.publisher.Events()
+			published, ok := events[len(events)-1].(shared.ZoneTrafficModeDeclared)
+			if !ok || string(published.TrafficMode) != tc.want {
+				t.Fatalf("the command announced %+v, want trafficMode %q", events[len(events)-1], tc.want)
+			}
+		})
+	}
+}
+
+// unreadableBodies are the bodies no route can read: decodeJSON's single
+// Decode call fails on each, so the answer is 400 malformed-request-body
+// and the command is never called.
+var unreadableBodies = map[string]string{
+	"empty":      "",
+	"not json":   `{not json`,
+	"an array":   `["SHARED"]`,
+	"a string":   `"ROBOT_ONLY"`,
+	"wrong type": `{"trafficMode": 7}`,
+}
+
+func TestDeclareZoneTrafficMode_UnreadableBodyIsRefusedBeforeTheCommand(t *testing.T) {
 	h := newTestHarness(t)
 	h.seedStorageAisle()
-	for name, body := range map[string]string{
-		"empty":             "",
-		"not json":          "{not json",
-		"wrong type":        `{"trafficMode": 7}`,
-		"array":             `["SHARED"]`,
-		"trailing data":     `{"trafficMode":"SHARED"} {"trafficMode":"ROBOT_ONLY"}`,
-		"unknown field":     `{"trafficMode":"SHARED","extra":1}`,
-		"case-variant key":  `{"TrafficMode":"SHARED"}`,
-		"case-variant only": `{"trafficmode":"SHARED"}`,
-	} {
+	for name, body := range unreadableBodies {
 		t.Run(name, func(t *testing.T) {
+			before := h.zoneFinds()
 			h.doRaw(http.MethodPut, "/zones/"+tmZone+"/traffic-mode", body).assertProblem(t, http.StatusBadRequest, "malformed-request-body")
+			if h.zoneFinds() != before {
+				t.Fatalf("the command was called for an unreadable body: zone lookups went from %d to %d", before, h.zoneFinds())
+			}
 		})
 	}
 	h.assertTrafficModeEvents(t, 0)
