@@ -236,6 +236,23 @@ func TestDeclareZoneTrafficMode_UnreadableBodyIsRefusedBeforeTheCommand(t *testi
 	h.assertTrafficModeEvents(t, 0)
 }
 
+// A bare JSON null leaves the request untouched, so the command, not the
+// reader, refuses it: an empty mode is no traffic mode (422, not the reader's
+// 400), the zone is never looked up for it, and nothing is saved.
+func TestDeclareZoneTrafficMode_NullBodyIsRefusedByTheCommand(t *testing.T) {
+	h := newTestHarness(t)
+	h.seedStorageAisle()
+	before := h.zoneFinds()
+	h.doRaw(http.MethodPut, "/zones/"+tmZone+"/traffic-mode", "null").assertProblem(t, http.StatusUnprocessableEntity, "unknown-traffic-mode")
+	if h.zoneFinds() != before {
+		t.Fatalf("a null body looked the zone up %d time(s): the mode is refused before the zone is read", h.zoneFinds()-before)
+	}
+	if h.zoneSaves() != 0 {
+		t.Fatalf("a null body saved the zone %d time(s)", h.zoneSaves())
+	}
+	h.assertTrafficModeEvents(t, 0)
+}
+
 // assertProblemCode checks the problem body carries the slug as its code:
 // this adapter's RFC 7807 shape identifies the category by the last segment
 // of "type" and repeats the HTTP status in "status".
