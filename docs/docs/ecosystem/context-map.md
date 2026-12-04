@@ -171,7 +171,7 @@ two are the open edges, verified against `develop` of the owning repos:
 
 This service defines an **Open Host Service**: a stable, general-purpose
 protocol any number of consumers may use, rather than a bilateral contract
-negotiated per consumer. Its **Published Language** is the fifteen past-tense
+negotiated per consumer. Its **Published Language** is the sixteen past-tense
 [domain events](../ddd/domain-events.md) (CloudEvents 1.0,
 `com.warehouse.wms.facility-layout.<entity>.<EventName>`) plus the REST and
 MCP surfaces, expressed in its own vocabulary (`LocationCode`, `Zone`,
