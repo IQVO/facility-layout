@@ -55,32 +55,35 @@ type Server struct {
 	RegisterZone                 *usecases.RegisterZone
 	GetZone                      *usecases.GetZone
 	ListZones                    *usecases.ListZones
-	RegisterAisle                *usecases.RegisterAisle
-	GetAisle                     *usecases.GetAisle
-	ListAisles                   *usecases.ListAisles
-	RegisterLocationType         *usecases.RegisterLocationType
-	GetLocationType              *usecases.GetLocationType
-	ListLocationTypes            *usecases.ListLocationTypes
-	DefinePlacementRule          *usecases.DefinePlacementRule
-	GetPlacementRule             *usecases.GetPlacementRule
-	ListPlacementRules           *usecases.ListPlacementRules
-	RegisterLocationSlot         *usecases.RegisterLocationSlot
-	GetLocationSlot              *usecases.GetLocationSlot
-	GetLocationClassification    *usecases.GetLocationClassification
-	ListLocationsByRole          *usecases.ListLocationsByRole
-	DecommissionLocationSlot     *usecases.DecommissionLocationSlot
-	ImportFacilityLayout         *usecases.ImportFacilityLayout
-	GetSiteLayout                *usecases.GetSiteLayout
-	GetZoneGrid                  *usecases.GetZoneGrid
-	SetLocationGeometry          *usecases.SetLocationGeometry
-	DeclareLocationHandlingUnit  *usecases.DeclareLocationHandlingUnit
-	SetAisleGeometry             *usecases.SetAisleGeometry
-	RegisterFixedStructure       *usecases.RegisterFixedStructure
-	ListFixedStructures          *usecases.ListFixedStructures
-	RegisterCrossAisle           *usecases.RegisterCrossAisle
-	ListCrossAisles              *usecases.ListCrossAisles
-	GetZoneTravelGraph           *usecases.GetZoneTravelGraph
-	EstimateTravelDistance       *usecases.EstimateTravelDistance
+	// DeclareZoneTrafficMode backs PUT /zones/{zoneId}/traffic-mode
+	// (ADR-0049); the GET reads the same aggregate through GetZone.
+	DeclareZoneTrafficMode      *usecases.DeclareZoneTrafficMode
+	RegisterAisle               *usecases.RegisterAisle
+	GetAisle                    *usecases.GetAisle
+	ListAisles                  *usecases.ListAisles
+	RegisterLocationType        *usecases.RegisterLocationType
+	GetLocationType             *usecases.GetLocationType
+	ListLocationTypes           *usecases.ListLocationTypes
+	DefinePlacementRule         *usecases.DefinePlacementRule
+	GetPlacementRule            *usecases.GetPlacementRule
+	ListPlacementRules          *usecases.ListPlacementRules
+	RegisterLocationSlot        *usecases.RegisterLocationSlot
+	GetLocationSlot             *usecases.GetLocationSlot
+	GetLocationClassification   *usecases.GetLocationClassification
+	ListLocationsByRole         *usecases.ListLocationsByRole
+	DecommissionLocationSlot    *usecases.DecommissionLocationSlot
+	ImportFacilityLayout        *usecases.ImportFacilityLayout
+	GetSiteLayout               *usecases.GetSiteLayout
+	GetZoneGrid                 *usecases.GetZoneGrid
+	SetLocationGeometry         *usecases.SetLocationGeometry
+	DeclareLocationHandlingUnit *usecases.DeclareLocationHandlingUnit
+	SetAisleGeometry            *usecases.SetAisleGeometry
+	RegisterFixedStructure      *usecases.RegisterFixedStructure
+	ListFixedStructures         *usecases.ListFixedStructures
+	RegisterCrossAisle          *usecases.RegisterCrossAisle
+	ListCrossAisles             *usecases.ListCrossAisles
+	GetZoneTravelGraph          *usecases.GetZoneTravelGraph
+	EstimateTravelDistance      *usecases.EstimateTravelDistance
 
 	// IdempotencyPool, when non-nil, wires RequireIdempotencyKey (see
 	// idempotency.go) onto every true resource-creation POST below. A

@@ -101,3 +101,32 @@ func ParseHandlingUnit(value string) (HandlingUnit, error) {
 		return "", ErrUnknownHandlingUnit
 	}
 }
+
+// TrafficMode is who may work in a Zone (ADR-0049): people only, robots
+// only, or both under limits. It is a structural fact about the building,
+// like TemperatureClass, so it lives on the Zone and not in a WCS
+// context. Unlike HandlingUnit it is never "none recorded": a Zone with
+// no mode is PEDESTRIAN, which is every zone registered before ADR-0049.
+type TrafficMode string
+
+const (
+	// TrafficModePedestrian is a zone people work in. The default.
+	TrafficModePedestrian TrafficMode = "PEDESTRIAN"
+	// TrafficModeRobotOnly is a zone robots work in; a person enters it
+	// only under an area restriction.
+	TrafficModeRobotOnly TrafficMode = "ROBOT_ONLY"
+	// TrafficModeShared is a zone people and robots share under limits.
+	TrafficModeShared TrafficMode = "SHARED"
+)
+
+// ParseTrafficMode validates and converts the string form. The empty
+// string is NOT valid: "absent" means PEDESTRIAN, which the Zone itself
+// supplies, never the caller.
+func ParseTrafficMode(value string) (TrafficMode, error) {
+	switch TrafficMode(value) {
+	case TrafficModePedestrian, TrafficModeRobotOnly, TrafficModeShared:
+		return TrafficMode(value), nil
+	default:
+		return "", ErrUnknownTrafficMode
+	}
+}

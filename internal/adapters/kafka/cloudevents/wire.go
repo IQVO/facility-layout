@@ -115,6 +115,18 @@ type locationSlotDecommissionedData struct {
 	LocationCode string `json:"locationCode"`
 }
 
+// zoneTrafficModeDeclaredData is the wire shape of ADR-0049's traffic-mode
+// event. Both modes are always present: the zone is never without one, so
+// there is no omitempty here.
+type zoneTrafficModeDeclaredData struct {
+	wireEnvelope
+	ZoneID              string    `json:"zoneId"`
+	SiteCode            string    `json:"siteCode"`
+	TrafficMode         string    `json:"trafficMode"`
+	PreviousTrafficMode string    `json:"previousTrafficMode"`
+	DeclaredAt          time.Time `json:"declaredAt"`
+}
+
 type facilityLayoutImportedData struct {
 	wireEnvelope
 	RowsSubmitted int `json:"rowsSubmitted"`
@@ -183,6 +195,19 @@ func siteWireData(env wireEnvelope, event shared.DomainEvent) (any, bool) {
 	}
 }
 
+// zoneWireData maps the Zone aggregate's events (registration and traffic
+// mode) to their wire DTOs; ok is false for any other event.
+func zoneWireData(env wireEnvelope, event shared.DomainEvent) (any, bool) {
+	switch e := event.(type) {
+	case shared.ZoneRegistered:
+		return zoneRegisteredData{env, e.ZoneID, e.SiteCode, e.AreaCode, e.ZoneCode, string(e.TemperatureClass), e.Hazmat, string(e.GLN)}, true
+	case shared.ZoneTrafficModeDeclared:
+		return zoneTrafficModeDeclaredData{env, e.ZoneID, e.SiteCode, string(e.TrafficMode), string(e.PreviousTrafficMode), e.DeclaredAt}, true
+	default:
+		return nil, false
+	}
+}
+
 // WireData maps a domain event to its JSON wire DTO: the value marshalled
 // as the CloudEvent `data` (and as the log publisher's payload). An event
 // type with no DTO is an error rather than a silent fallback to reflection
@@ -193,9 +218,10 @@ func WireData(event shared.DomainEvent) (any, error) {
 	if data, ok := siteWireData(env, event); ok {
 		return data, nil
 	}
+	if data, ok := zoneWireData(env, event); ok {
+		return data, nil
+	}
 	switch e := event.(type) {
-	case shared.ZoneRegistered:
-		return zoneRegisteredData{env, e.ZoneID, e.SiteCode, e.AreaCode, e.ZoneCode, string(e.TemperatureClass), e.Hazmat, string(e.GLN)}, nil
 	case shared.AisleRegistered:
 		return aisleRegisteredData{env, e.AisleID, e.ZoneID, e.AisleCode, e.SequenceHint, string(e.Direction)}, nil
 	case shared.LocationTypeRegistered:

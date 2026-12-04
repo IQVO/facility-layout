@@ -29,6 +29,11 @@ var (
 	// ErrInvalidPitch is returned when a bayPitchM/levelPitchM override is
 	// not strictly positive.
 	ErrInvalidPitch = errors.New("bay pitch and level pitch must both be greater than zero")
+	// ErrZoneDecommissioned is returned when a traffic mode is declared on
+	// a Decommissioned zone — a retired zone's facts are frozen, not
+	// updatable (ADR-0049). ErrAlreadyDecommissioned above answers a
+	// repeated Decommission; this answers a change to a retired zone.
+	ErrZoneDecommissioned = errors.New("cannot update a decommissioned zone")
 )
 
 // DefaultBayPitchM is the fallback distance, in metres, between adjacent
@@ -61,6 +66,10 @@ type Zone struct {
 	// gln is the zone's OPTIONAL GS1 Global Location Number (ADR-0045);
 	// "" means none recorded.
 	gln shared.GLN
+	// trafficMode is who may work in the zone (ADR-0049): PEDESTRIAN,
+	// ROBOT_ONLY or SHARED. Never a third state: a zone with none recorded
+	// is PEDESTRIAN, which TrafficMode() supplies for "".
+	trafficMode shared.TrafficMode
 }
 
 // NewZone validates and constructs an Active Zone scoped to siteCode.
@@ -89,6 +98,7 @@ func NewZone(siteCode, areaCode, zoneCode string, temperatureClass shared.Temper
 		temperatureClass: temperatureClass,
 		hazmat:           hazmat,
 		status:           shared.Active,
+		trafficMode:      shared.TrafficModePedestrian,
 	}, nil
 }
 
@@ -137,6 +147,43 @@ func (z *Zone) AssignGLN(gln shared.GLN) error {
 // without re-validating it. "" means none recorded. Persistence adapters only.
 func (z *Zone) WithPersistedGLN(gln shared.GLN) *Zone {
 	z.gln = gln
+	return z
+}
+
+// TrafficMode returns who may work in the zone (ADR-0049). A zone with no
+// mode recorded — every zone registered before ADR-0049, and one rebuilt by
+// RehydrateZone alone — is PEDESTRIAN: absence has exactly one meaning.
+func (z *Zone) TrafficMode() shared.TrafficMode {
+	if z.trafficMode == "" {
+		return shared.TrafficModePedestrian
+	}
+	return z.trafficMode
+}
+
+// DeclareTrafficMode records who may work in the zone and returns the mode
+// it had before (ADR-0049). A Decommissioned zone refuses
+// (ErrZoneDecommissioned, checked first); a value outside the enum is
+// shared.ErrUnknownTrafficMode and leaves the mode alone. Declaring the
+// mode the zone already has is a no-op that returns the same mode and no
+// error, so a PUT of the current value is idempotent; the caller tells a
+// change from a no-op by comparing the two (changed iff previous != mode).
+func (z *Zone) DeclareTrafficMode(mode shared.TrafficMode) (previous shared.TrafficMode, err error) {
+	if z.status == shared.Decommissioned {
+		return "", ErrZoneDecommissioned
+	}
+	if _, err := shared.ParseTrafficMode(string(mode)); err != nil {
+		return "", err
+	}
+	previous = z.TrafficMode()
+	z.trafficMode = mode
+	return previous, nil
+}
+
+// WithPersistedTrafficMode restores the traffic mode read from storage
+// onto a rehydrated zone without re-running the invariants. Persistence
+// adapters only.
+func (z *Zone) WithPersistedTrafficMode(mode shared.TrafficMode) *Zone {
+	z.trafficMode = mode
 	return z
 }
 

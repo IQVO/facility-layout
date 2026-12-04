@@ -234,6 +234,10 @@ func aggregateKey(event shared.DomainEvent) string {
 		return e.SiteCode
 	case shared.ZoneRegistered:
 		return e.ZoneID
+	case shared.ZoneTrafficModeDeclared:
+		// Keyed by the zone like its ZoneRegistered, so a mode declaration
+		// lands on the zone's partition after its registration (ADR-0049).
+		return e.ZoneID
 	case shared.AisleRegistered:
 		return e.AisleID
 	case shared.LocationTypeRegistered:
