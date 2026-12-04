@@ -15,9 +15,9 @@ description: "ADR 0049 — Zone gains an optional traffic mode: PEDESTRIAN (the 
 column changes meaning. Reuses the CloudEvents envelope of
 [ADR 0024](./0024-cloudevents-mandatory-envelope.md) and the Published
 Language rules of [ADR 0013](./0013-first-published-language-consumer.md).
-Amended 2026-12-03 as the contract was published: the request body is read
-strictly, the mode is on every zone read (REST and the read-only agent
-surfaces), and the event is in the CloudEvents catalogue (decision 4).
+Amended 2026-12-03 as the contract was published: the mode is on every zone
+read (REST and the read-only agent surfaces), and the event is in the
+CloudEvents catalogue (decision 4).
 
 ## Context
 
@@ -79,12 +79,14 @@ zone apart. Every zone that exists today is a zone people work in.
    field is omitted while the zone is `PEDESTRIAN`, so a zone that existed
    before this decision reads exactly as it did. No tool and no skill is
    added: both surfaces stay read-only, and declaring the mode is the REST
-   command's job alone. The request body is read strictly — one JSON
-   object carrying exactly `trafficMode`; an unknown field, a key that
-   differs from it only by case, data after the object or an empty body is
-   `400 malformed-request-body` — because this is the first route whose
-   contract is published with that rule; the routes that predate it keep
-   their lenient reading, so no request they accepted is refused. The
+   command's job alone. The request body is read like every other route's
+   body, through the adapter's one body reader: a property the request
+   schema does not describe is ignored, not refused — no request schema of
+   this API closes its properties, and strict decoding is a fleet-wide
+   decision rather than one route's — while a body that cannot be read
+   (empty, not JSON, an array) is `400 malformed-request-body`. The
+   command validates the mode itself, so a missing or unknown
+   `trafficMode` is `422 unknown-traffic-mode`. The
    event's type is a row of the CloudEvents catalogue
    ([ADR 0024](./0024-cloudevents-mandatory-envelope.md)). No routing
    behaviour changes in this context: it still publishes structure and
