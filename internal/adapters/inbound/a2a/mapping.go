@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/claudioed/facility-layout/internal/application/usecases"
+	"github.com/claudioed/facility-layout/internal/domain/shared"
 	"github.com/claudioed/facility-layout/internal/domain/site"
 	"github.com/claudioed/facility-layout/internal/domain/structure"
 	"github.com/claudioed/facility-layout/internal/domain/travel"
@@ -108,8 +109,11 @@ type zoneLayoutDTO struct {
 	Hazmat           bool   `json:"hazmat"`
 	// GLN is the zone's GS1 Global Location Number (ADR-0045), omitted when
 	// none was recorded.
-	GLN    string           `json:"gln,omitempty"`
-	Aisles []aisleLayoutDTO `json:"aisles"`
+	GLN string `json:"gln,omitempty"`
+	// TrafficMode is who may work in the zone (ADR-0049): ROBOT_ONLY or
+	// SHARED, omitted when the zone is PEDESTRIAN, as in the MCP layout.
+	TrafficMode string           `json:"trafficMode,omitempty"`
+	Aisles      []aisleLayoutDTO `json:"aisles"`
 }
 
 type aisleLayoutDTO struct {
@@ -165,6 +169,7 @@ func toSiteLayoutDTO(layout *usecases.SiteLayout) siteLayoutDTO {
 			TemperatureClass: string(zl.Zone.TemperatureClass()),
 			Hazmat:           zl.Zone.Hazmat(),
 			GLN:              string(zl.Zone.GLN()),
+			TrafficMode:      trafficModeA2A(zl.Zone.TrafficMode()),
 			Aisles:           make([]aisleLayoutDTO, 0, len(zl.Aisles)),
 		}
 		for _, al := range zl.Aisles {
@@ -183,6 +188,16 @@ func toSiteLayoutDTO(layout *usecases.SiteLayout) siteLayoutDTO {
 		out.Zones = append(out.Zones, z)
 	}
 	return out
+}
+
+// trafficModeA2A is the skill-boundary form of a zone's traffic mode
+// (ADR-0049): the enum value when the zone is not PEDESTRIAN, "" — omitted —
+// when it is, exactly as the REST zone and the MCP layout serialise it.
+func trafficModeA2A(mode shared.TrafficMode) string {
+	if mode == shared.TrafficModePedestrian {
+		return ""
+	}
+	return string(mode)
 }
 
 // summarizeSiteLayout renders the one-line text form of a site layout.

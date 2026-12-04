@@ -272,6 +272,7 @@ var zoneReads = []struct {
 	{"list zones", "/sites/WH1/zones", []string{"items", "0"}},
 	{"site layout", "/sites/WH1/layout", []string{"zones", "0"}},
 	{"zone grid", "/zones/" + tmZone + "/grid", []string{"zone"}},
+	{"travel graph", "/zones/" + tmZone + "/travel-graph", nil},
 }
 
 func (h *testHarness) readZone(t *testing.T, path string) []byte {

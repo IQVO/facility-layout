@@ -100,6 +100,10 @@ type travelEdgeResponse struct {
 type travelGraphResponse struct {
 	Nodes []travelNodeResponse `json:"nodes"`
 	Edges []travelEdgeResponse `json:"edges"`
+	// TrafficMode is who may work in the zone the graph belongs to
+	// (ADR-0049), omitted when the zone is PEDESTRIAN like on the zone
+	// itself, so a route planner can tell a walker's zone from a robot's.
+	TrafficMode string `json:"trafficMode,omitempty"`
 }
 
 // travelDistanceResponse is the outcome of a GET /distance query: the
