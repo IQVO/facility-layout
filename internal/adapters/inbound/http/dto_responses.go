@@ -47,6 +47,10 @@ type zoneResponse struct {
 	// GLN is the zone's GS1 Global Location Number, omitted when none was
 	// recorded (ADR-0045).
 	GLN string `json:"gln,omitempty"`
+	// TrafficMode is who may work in the zone (ADR-0049): ROBOT_ONLY or
+	// SHARED, omitted when the zone is PEDESTRIAN — the default and what
+	// every zone meant before the field existed.
+	TrafficMode string `json:"trafficMode,omitempty"`
 }
 
 type aisleResponse struct {

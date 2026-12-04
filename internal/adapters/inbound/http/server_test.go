@@ -2,6 +2,7 @@ package http_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -14,7 +15,9 @@ import (
 	inboundhttp "github.com/claudioed/facility-layout/internal/adapters/inbound/http"
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/events"
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/memory"
+	"github.com/claudioed/facility-layout/internal/application/ports"
 	"github.com/claudioed/facility-layout/internal/application/usecases"
+	"github.com/claudioed/facility-layout/internal/domain/zone"
 )
 
 // testServer is the real chi router over the in-memory adapters — the same
@@ -26,14 +29,49 @@ type testServer struct {
 
 func newTestServer(t *testing.T) *testServer {
 	t.Helper()
-	return &testServer{t: t, handler: inboundhttp.NewRouter(newTestUseCases(), slog.New(slog.NewTextHandler(io.Discard, nil)))}
+	h := newTestHarness(t)
+	return h.testServer
 }
 
-// newTestUseCases wires every use case over fresh in-memory adapters, so a
+// countingZoneRepo is the in-memory zone repository with a count of the
+// saves that went through it, so a test can prove a command wrote nothing.
+type countingZoneRepo struct {
+	ports.ZoneRepo
+	saves int
+}
+
+func (c *countingZoneRepo) Save(ctx context.Context, z *zone.Zone) error {
+	c.saves++
+	return c.ZoneRepo.Save(ctx, z)
+}
+
+// testHarness is the in-memory wiring behind the test router, with the
+// handles a test asserts against directly: the published events, the zone
+// repository (to retire a zone out of band) and how many times a zone was
+// saved.
+type testHarness struct {
+	*testServer
+	server    *inboundhttp.Server
+	publisher *events.BufferedPublisher
+	zones     *countingZoneRepo
+}
+
+// newTestHarness wires every use case over fresh in-memory adapters, so a
 // test can build the router with its own RouterOptions (e.g. WithAuth).
-func newTestUseCases() *inboundhttp.Server {
+func newTestHarness(t *testing.T) *testHarness {
+	t.Helper()
+	h := newTestUseCases(t)
+	h.testServer = &testServer{t: t, handler: inboundhttp.NewRouter(h.server, slog.New(slog.NewTextHandler(io.Discard, nil)))}
+	return h
+}
+
+// zoneSaves is how many times a zone was saved through the adapter.
+func (h *testHarness) zoneSaves() int { return h.zones.saves }
+
+func newTestUseCases(t *testing.T) *testHarness {
+	t.Helper()
 	sites := memory.NewSiteRepo()
-	zones := memory.NewZoneRepo()
+	zones := &countingZoneRepo{ZoneRepo: memory.NewZoneRepo()}
 	aisles := memory.NewAisleRepo()
 	slots := memory.NewSlotRepo()
 	locationTypes := memory.NewLocationTypeRepo()
@@ -56,6 +94,7 @@ func newTestUseCases() *inboundhttp.Server {
 		RegisterZone:                 &usecases.RegisterZone{Sites: sites, Zones: zones, Events: publisher, Clock: clock, GLNs: glns},
 		GetZone:                      &usecases.GetZone{Zones: zones},
 		ListZones:                    &usecases.ListZones{Sites: sites, Zones: zones},
+		DeclareZoneTrafficMode:       &usecases.DeclareZoneTrafficMode{Zones: zones, Events: publisher, Clock: clock},
 		RegisterAisle:                &usecases.RegisterAisle{Zones: zones, Aisles: aisles, Events: publisher, Clock: clock},
 		GetAisle:                     &usecases.GetAisle{Aisles: aisles},
 		ListAisles:                   &usecases.ListAisles{Zones: zones, Aisles: aisles},
@@ -100,7 +139,7 @@ func newTestUseCases() *inboundhttp.Server {
 		},
 	}
 
-	return s
+	return &testHarness{server: s, publisher: publisher, zones: zones}
 }
 
 type response struct {

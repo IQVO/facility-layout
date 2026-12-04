@@ -194,7 +194,7 @@ func NewRouter(s *Server, logger *slog.Logger, opts ...RouterOption) http.Handle
 		idempotent(r).Post("/{zoneId}/aisles", s.handleRegisterAisle)
 		r.Get("/{zoneId}/aisles", s.handleListAisles)
 		r.Get("/{zoneId}/aisles/{aisleCode}", s.handleGetAisle)
-		r.Put("/{zoneId}/aisles/{aisleCode}/geometry", s.handleSetAisleGeometry)
+		s.mountZoneUpdates(r)
 		idempotent(r).Post("/{zoneId}/cross-aisles", s.handleRegisterCrossAisle)
 		r.Get("/{zoneId}/cross-aisles", s.handleListCrossAisles)
 		r.Get("/{zoneId}/travel-graph", s.handleGetZoneTravelGraph)
@@ -229,6 +229,16 @@ func NewRouter(s *Server, logger *slog.Logger, opts ...RouterOption) http.Handle
 	})
 
 	return r
+}
+
+// mountZoneUpdates mounts the PUT updates on an existing zone: its aisle
+// geometry (ADR-0017) and its traffic mode (ADR-0049). PUTs are naturally
+// idempotent (same body, same state; declaring the mode the zone already
+// has is a no-op), so neither takes an Idempotency-Key, like the slot
+// updates below.
+func (s *Server) mountZoneUpdates(r chi.Router) {
+	r.Put("/{zoneId}/aisles/{aisleCode}/geometry", s.handleSetAisleGeometry)
+	r.Put("/{zoneId}/traffic-mode", s.handleDeclareZoneTrafficMode)
 }
 
 // mountSlotUpdates mounts the PUT updates on an existing slot: geometry

@@ -84,6 +84,7 @@ var errorCategories = []errorCategory{
 	{aisle.ErrCrossAisleAlreadyDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned}},
 	{site.ErrAlreadyDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned}},
 	{zone.ErrAlreadyDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned}},
+	{zone.ErrZoneDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned}},
 	{slot.ErrAlreadyDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned}},
 	{slot.ErrSlotDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned}},
 
@@ -101,6 +102,7 @@ var errorCategories = []errorCategory{
 	{shared.ErrUnknownTemperatureClass, http.StatusUnprocessableEntity, problemInfo{"unknown-temperature-class", "Unknown temperature class"}},
 	{shared.ErrUnknownDirection, http.StatusUnprocessableEntity, problemInfo{"unknown-direction", "Unknown aisle direction"}},
 	{shared.ErrUnknownHandlingUnit, http.StatusUnprocessableEntity, problemInfo{"unknown-handling-unit", "Handling unit must be one of EACH, CASE, PALLET"}},
+	{shared.ErrUnknownTrafficMode, http.StatusUnprocessableEntity, problemInfo{"unknown-traffic-mode", "Traffic mode must be one of PEDESTRIAN, ROBOT_ONLY, SHARED"}},
 	{shared.ErrInvalidGLN, http.StatusUnprocessableEntity, problemInfo{"invalid-gln", "GLN must be 13 digits ending in the GS1 mod-10 check digit"}},
 	{shared.ErrUnknownSpotKind, http.StatusUnprocessableEntity, problemInfo{"unknown-spot-kind", "Spot kind must be one of PARKING, HOLDING, REEFER_PLUG, HAZMAT, STAGING_LANE"}},
 	{slot.ErrSpotKindNotAllowed, http.StatusUnprocessableEntity, problemInfo{"spot-kind-not-allowed", "spotKind may only be set on a Yard location"}},

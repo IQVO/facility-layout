@@ -86,6 +86,9 @@ var errorCategories = []errorCategory{
 	{aisle.ErrCrossAisleAlreadyDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned, classFinal}},
 	{site.ErrAlreadyDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned, classFinal}},
 	{zone.ErrAlreadyDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned, classFinal}},
+	// A traffic mode declared on a retired zone (ADR-0049): the same slug as
+	// every other retired structure.
+	{zone.ErrZoneDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned, classFinal}},
 	{slot.ErrAlreadyDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned, classFinal}},
 	{slot.ErrSlotDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned, classFinal}},
 
@@ -103,6 +106,7 @@ var errorCategories = []errorCategory{
 	{shared.ErrUnknownTemperatureClass, http.StatusUnprocessableEntity, problemInfo{"unknown-temperature-class", "Unknown temperature class", classFinal}},
 	{shared.ErrUnknownDirection, http.StatusUnprocessableEntity, problemInfo{"unknown-direction", "Unknown aisle direction", classFinal}},
 	{shared.ErrUnknownHandlingUnit, http.StatusUnprocessableEntity, problemInfo{"unknown-handling-unit", "Handling unit must be one of EACH, CASE, PALLET", classFinal}},
+	{shared.ErrUnknownTrafficMode, http.StatusUnprocessableEntity, problemInfo{"unknown-traffic-mode", "Traffic mode must be one of PEDESTRIAN, ROBOT_ONLY, SHARED", classFinal}},
 	{shared.ErrInvalidGLN, http.StatusUnprocessableEntity, problemInfo{"invalid-gln", "GLN must be 13 digits ending in the GS1 mod-10 check digit", classFinal}},
 	{shared.ErrUnknownSpotKind, http.StatusUnprocessableEntity, problemInfo{"unknown-spot-kind", "Spot kind must be one of PARKING, HOLDING, REEFER_PLUG, HAZMAT, STAGING_LANE", classFinal}},
 	{slot.ErrSpotKindNotAllowed, http.StatusUnprocessableEntity, problemInfo{"spot-kind-not-allowed", "spotKind may only be set on a Yard location", classRetryable}},
