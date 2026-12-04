@@ -18,11 +18,11 @@ Language rules of [ADR 0013](./0013-first-published-language-consumer.md).
 
 ## Context
 
-The warehouse mixes people and mobile robots on one floor. The WCS plan
-(amr-fleet-control areas and closures, material-flow-control area
-restrictions) lets the fleet controller keep robots out of an area and
-restrict a person's entry into one — but neither context knows what a
-zone of the building is *for*. `facility-layout` is the system of record
+The warehouse mixes people and mobile robots on one floor. amr-fleet-control's
+traffic areas and closures and material-flow-control's area restrictions let
+the fleet controller keep robots out of an area and restrict a person's
+entry into one — but neither context knows what a zone of the building is
+*for*. `facility-layout` is the system of record
 for the building's structure, and a zone today carries only its
 temperature class and hazmat flag: nothing says whether a zone is a
 pick aisle people walk, an AS/RS block robots alone enter, or a shared
@@ -50,7 +50,7 @@ zone apart. Every zone that exists today is a zone people work in.
    `handlingUnit`.
 3. **Command and event.** `DeclareTrafficMode` is a command with an
    event. A decommissioned zone refuses (`zone.ErrZoneDecommissioned`,
-   checked first); a value outside the enum is
+   checked first; `409 already-decommissioned`); a value outside the enum is
    `shared.ErrUnknownTrafficMode` (`422 unknown-traffic-mode`); declaring
    the mode the zone already has is a no-op that returns the same mode
    and no error, so the `PUT` is idempotent and writes nothing. A change
@@ -64,7 +64,8 @@ zone apart. Every zone that exists today is a zone people work in.
    zone's partition after its `ZoneRegistered`.
 4. **REST and read.** `PUT /zones/{zoneId}/traffic-mode` with
    `{"trafficMode": "ROBOT_ONLY"}` declares the mode and returns the zone
-   (`200`; `404`, `409`, `422` as above). Like the handling-unit `PUT` it
+   (`200`; `404 zone-not-found`, `409 already-decommissioned`,
+   `422 unknown-traffic-mode`). Like the handling-unit `PUT` it
    is naturally idempotent and takes no `Idempotency-Key`. The
    travel-graph read carries the mode and lets a consumer tell a
    walker's route from a robot's. No routing behaviour changes in this
