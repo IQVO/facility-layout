@@ -5,6 +5,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
 	"github.com/claudioed/facility-layout/internal/adapters/inbound/http"
 )
 
@@ -51,5 +55,22 @@ func TestReportsRouterReadinessFlip(t *testing.T) {
 	router.ServeHTTP(rec, httptest.NewRequest(stdhttp.MethodGet, "/readyz", nil))
 	if rec.Code != stdhttp.StatusServiceUnavailable {
 		t.Fatalf("readyz after flip = %d, want 503", rec.Code)
+	}
+}
+
+// The kubelet probes /healthz every few seconds per pod: the reports router
+// must keep those probes out of traces (and the RED histogram) like every
+// other fleet surface.
+func TestReportsRouterDoesNotTraceTheLivenessProbe(t *testing.T) {
+	tp := otel.GetTracerProvider()
+	t.Cleanup(func() { otel.SetTracerProvider(tp) })
+	recorder := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+
+	router := http.NewReportsRouter(&http.ReportsHandlers{Store: &fakeReportStore{}}, nil, http.WithServiceName("facility-reports-test"))
+
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(stdhttp.MethodGet, "/healthz", nil))
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Fatalf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
 	}
 }
