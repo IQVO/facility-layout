@@ -18,6 +18,8 @@ adapter this one is modelled on), [ADR 0015](./0015-remove-rest-mcp-auth.md)
 [ADR 0039](./0039-postgres-and-kafka-are-the-only-runtime.md) (Postgres and
 Kafka are the only runtime). Mirrors the fleet's reference A2A rollouts
 (wes-work-planning ADR-0046, workforce-management ADR-0039).
+Amended 2026-12-06 by [ADR 0050](./0050-agent-authority-levels.md): both skills
+carry the AS-1 tag `authority:L1`.
 
 ## Context
 

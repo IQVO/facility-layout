@@ -192,36 +192,42 @@ func (d Deps) registerTools(server *mcp.Server) {
 		Name:        "list_sites",
 		Description: "List every registered site on the warehouse map as {code, name, siteRole, transferOriginEnabled, transferDestinationEnabled, capabilityRevision}: siteRole is the site's role in the fulfilment network (e.g. NON_SORTABLE_FC, DELIVERY_STATION; UNSPECIFIED when never classified, ADR-0037); the transfer flags say whether the site may donate (origin) or receive (destination) stock in an inter-warehouse transfer, and capabilityRevision 0 means the capability was never set (capable of nothing) (ADR-0035). Start here to discover which sites exist before drilling into a layout. " + toolErrorShape,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		Meta:        readAuthorityMeta(),
 	}, d.listSites)
 
 	addTool(server, &mcp.Tool{
 		Name:        "get_site_layout",
 		Description: "Return one site's full drawable structure as a compact nested map: zones -> aisles -> slot codes, with each zone's temperature class and hazmat flag and each aisle's walk-order sequence hint. Use it to answer placement and travel questions for a site. " + toolErrorShape,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		Meta:        readAuthorityMeta(),
 	}, d.getSiteLayout)
 
 	addTool(server, &mcp.Tool{
 		Name:        "get_zone_grid",
 		Description: "Return one zone's slots as a 2D grid: rows are levels, columns are (aisle, bay) pairs in walk order, each cell holds the location codes at that coordinate. Use it to reason about a single zone's rack layout in detail. " + toolErrorShape,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		Meta:        readAuthorityMeta(),
 	}, d.getZoneGrid)
 
 	addTool(server, &mcp.Tool{
 		Name:        "list_functional_locations",
 		Description: "List a site's non-storage functional locations by role: dock doors, yard spots, work centers (pack/sort/QC/VAS stations), drop points, staging, consolidation, or shipping locations (ADR-0016). Use it to answer 'where are this site's dock doors' without walking the full site layout. " + toolErrorShape,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		Meta:        readAuthorityMeta(),
 	}, d.listFunctionalLocations)
 
 	addTool(server, &mcp.Tool{
 		Name:        "get_zone_travel_graph",
 		Description: "Return one zone's travel graph as nodes (aisle/bay waypoints) and directed edges (weighted in metres, flagged estimated when derived from a zone's bay pitch rather than real aisle centreline geometry) (ADR-0017). Use it to inspect or render a zone's walkable topology. " + toolErrorShape,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		Meta:        readAuthorityMeta(),
 	}, d.getZoneTravelGraph)
 
 	addTool(server, &mcp.Tool{
 		Name:        "estimate_travel_distance",
 		Description: "Compute the shortest travel distance, in metres, between two coded locations (ADR-0017). Within one zone it routes over the pure-domain travel graph, honouring one-way aisles and cross-aisle connections; the result is flagged estimated when any leg used a zone's bay pitch fallback instead of real geometry. Across zones there is no routed path (the travel graph is per zone): when BOTH locations have recorded position geometry it returns the straight-line distance between them, always flagged estimated; otherwise it refuses (does not guess). This reports MAP TOPOLOGY only, never travel time or congestion. " + toolErrorShape,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		Meta:        readAuthorityMeta(),
 	}, d.estimateTravelDistance)
 
 	// Curated read-only data-product tool, registered only when the reports
