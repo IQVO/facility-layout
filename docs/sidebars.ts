@@ -178,6 +178,7 @@ const sidebars: SidebarsConfig = {
         'adr/0047-concurrent-creation-race',
         'adr/0048-automated-storage-location-type',
         'adr/0049-zone-traffic-mode',
+        'adr/0050-agent-authority-levels',
       ],
     },
   ],
