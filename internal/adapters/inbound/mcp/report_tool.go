@@ -179,5 +179,6 @@ func (d Deps) registerReportTool(server *mcp.Server) {
 		Name:        "get_facility_catalog_growth_report",
 		Description: "Return the facility-layout 'Layout Catalog Growth & Change' report (slots registered/decommissioned, zones/aisles/location-types registered, placement rules defined, and bulk-import row tallies) for a time window, bucketed by day and optionally filtered by scope (a site code, a zone id, or the catalog-wide scope). Reads via the facility-reports REST service. " + toolErrorShape,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
+		Meta:        readAuthorityMeta(),
 	}, d.getCatalogGrowthReport)
 }
