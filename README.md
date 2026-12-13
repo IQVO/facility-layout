@@ -346,7 +346,7 @@ exposition for the whole fleet.
 A Collector is **expected** at `OTEL_EXPORTER_OTLP_ENDPOINT`, but is never
 required: the OTLP exporters are non-blocking, so with nothing listening the
 service starts, serves and shuts down normally and the telemetry is simply
-dropped. In the `warehouse-infra` kind cluster the Helm chart points this at
+dropped. In the `warehouse-infra` k3s cluster the Helm chart points this at
 the in-cluster Collector Service
 (`otel-collector.observability.svc.cluster.local:4317`).
 
@@ -1059,7 +1059,7 @@ this service's own REST API and is never part of `make check`.
 cd web && npm install && npm run dev     # http://localhost:5186
 ```
 
-**Deployed to the kind cluster**, it is built into a static bundle and served
+**Deployed to the k3s cluster**, it is built into a static bundle and served
 by its own `nginx-unprivileged` pod:
 
 ```bash
