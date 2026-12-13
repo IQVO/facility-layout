@@ -81,6 +81,8 @@ type analyticsData struct {
 // each to the catalog-growth ProjectionStore, exactly once per CloudEvents id
 // despite Kafka's at-least-once delivery.
 type AnalyticsConsumer struct {
+	// Reader, when set, is used as-is (unit tests inject one); nil means Run
+	// builds the real reader, after the topic wait (ADR 0051).
 	Reader     *kafkago.Reader
 	Projection report.ProjectionStore
 	Processed  ProcessedEvents
@@ -93,6 +95,9 @@ type AnalyticsConsumer struct {
 	// path) — dlqPublish itself guards against a nil writer so those
 	// tests keep compiling/passing unchanged.
 	dlqWriter *kafkago.Writer
+
+	lazy lazyReader // builds the real reader after the wait
+	wait topicWait  // ADR 0051: no group join before the topic exists
 }
 
 // ConsumerOption customises an AnalyticsConsumer beyond its required
@@ -115,27 +120,15 @@ func WithDLQWriter(w *kafkago.Writer) ConsumerOption {
 // topic+".dlq" (ADR-0020 §DLQ). The group is the caller's, read from
 // ANALYTICS_CONSUMER_GROUP by the projector (ADR 0039): it is a stable group
 // name distinct from any OLTP consumer group so the pipelines track their
-// offsets independently.
+// offsets independently. Nothing dials Kafka and no group joins here: the
+// reader is built by Run once the topic exists (ADR 0051).
 func NewAnalyticsConsumer(brokers []string, topic, group string, projection report.ProjectionStore, processed ProcessedEvents, logger *slog.Logger, opts ...ConsumerOption) *AnalyticsConsumer {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	reader := kafkago.NewReader(kafkago.ReaderConfig{
-		Brokers: brokers,
-		Topic:   topic,
-		GroupID: group,
-		// Start a brand-new consumer group at the EARLIEST offset. The analytics
-		// projection must see the full history of the topic (it is a replayable
-		// read model, not a live integration reaction), so a fresh projector — or
-		// a backfill into a new group — reads from the beginning rather than
-		// kafka-go's default of the latest offset, which would silently drop
-		// every event produced before the group first committed an offset. Once
-		// the group has committed offsets, those take precedence and this only
-		// affects the first join.
-		StartOffset: kafkago.FirstOffset,
-	})
 	c := &AnalyticsConsumer{
-		Reader:     reader,
+		lazy:       lazyReader{brokers: brokers, topic: topic, groupID: group},
+		wait:       newTopicWait(brokers, topic, logger),
 		Projection: projection,
 		Processed:  processed,
 		Logger:     logger,
@@ -184,7 +177,9 @@ func newDLQWriter(brokers []string, dlqTopic string) *kafkago.Writer {
 	}
 }
 
-// Run fetches and handles messages until ctx is cancelled or the reader
+// Run first waits for the topic to exist (ADR 0051) and only then builds the
+// reader and joins the group; a cancellation during the wait is a clean stop.
+// It fetches and handles messages until ctx is cancelled or the reader
 // returns a fatal error. Unlike a plain ReadMessage loop (which commits the
 // offset BEFORE the handler ever runs when a GroupID is configured), Run
 // explicitly fetches, retries the handler in-process, and only commits after
@@ -193,8 +188,15 @@ func newDLQWriter(brokers []string, dlqTopic string) *kafkago.Writer {
 // then dead-lettered, rather than being silently dropped or wedging the
 // partition.
 func (c *AnalyticsConsumer) Run(ctx context.Context) error {
+	if err := c.wait.await(ctx); err != nil {
+		if ctx.Err() != nil {
+			return nil // stopped while waiting for the topic: a clean stop
+		}
+		return err
+	}
+	reader := c.lazy.open(c.Reader)
 	for {
-		msg, err := c.Reader.FetchMessage(ctx)
+		msg, err := reader.FetchMessage(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
@@ -244,7 +246,7 @@ func (c *AnalyticsConsumer) handleMessage(ctx context.Context, msg kafkago.Messa
 	}
 
 	c.Logger.ErrorContext(ctx, "analytics: exhausted retries, sending to dead-letter topic",
-		"topic", c.Reader.Config().Topic, "dlq_topic", c.Reader.Config().Topic+dlqTopicSuffix,
+		"topic", c.reader().Config().Topic, "dlq_topic", c.reader().Config().Topic+dlqTopicSuffix,
 		"attempts", maxHandlerAttempts, "error", sanitizeErr(err))
 	if dlqErr := c.dlqPublish(ctx, msg, err); dlqErr != nil {
 		return fmt.Errorf("analytics: publish to dead-letter topic: %w", dlqErr)
@@ -282,7 +284,7 @@ func (c *AnalyticsConsumer) dlqPublish(ctx context.Context, msg kafkago.Message,
 	}
 	headers := append([]kafkago.Header{}, msg.Headers...)
 	headers = append(headers,
-		kafkago.Header{Key: "x-dlq-source-topic", Value: []byte(c.Reader.Config().Topic)},
+		kafkago.Header{Key: "x-dlq-source-topic", Value: []byte(c.reader().Config().Topic)},
 		kafkago.Header{Key: "x-dlq-error", Value: []byte(cause.Error())},
 		kafkago.Header{Key: "x-dlq-failed-at", Value: []byte(time.Now().UTC().Format(time.RFC3339))},
 	)
@@ -296,13 +298,16 @@ func (c *AnalyticsConsumer) dlqPublish(ctx context.Context, msg kafkago.Message,
 // commit acknowledges msg so it is never redelivered. Only a commit failure
 // itself aborts the consume loop.
 func (c *AnalyticsConsumer) commit(ctx context.Context, msg kafkago.Message) error {
-	return c.Reader.CommitMessages(ctx, msg)
+	return c.reader().CommitMessages(ctx, msg)
 }
 
-// Close releases the underlying Kafka reader and, if configured, the DLQ
-// writer.
+// reader returns the reader in use: the injected one, else the one Run built.
+func (c *AnalyticsConsumer) reader() *kafkago.Reader { return c.lazy.get(c.Reader) }
+
+// Close releases the underlying Kafka reader (the injected one, or the one
+// Run built; none before Run is a no-op) and, if configured, the DLQ writer.
 func (c *AnalyticsConsumer) Close() error {
-	readerErr := c.Reader.Close()
+	readerErr := c.lazy.close(c.Reader)
 	if c.dlqWriter == nil {
 		return readerErr
 	}
