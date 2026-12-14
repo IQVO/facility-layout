@@ -87,6 +87,7 @@ func goldenCases(t *testing.T) []goldenCase {
 	at := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
 	code := mustLocationCode(t)
 	seq := 4
+	back := at.Add(24 * time.Hour)
 	segment, err := shared.NewSegment(mustPoint(t, 0, 0, 0), mustPoint(t, 0, 10, 0))
 	if err != nil {
 		t.Fatalf("NewSegment: %v", err)
@@ -133,6 +134,12 @@ func goldenCases(t *testing.T) []goldenCase {
 		{"LocationSlotHandlingUnitDeclared", shared.NewLocationSlotHandlingUnitDeclared(at, code, shared.HandlingUnitCase),
 			p + "locationslot.LocationSlotHandlingUnitDeclared", code.String(), code.String(),
 			`{` + base("locationslot", "LocationSlotHandlingUnitDeclared") + `,"locationCode":"WH1-STOR-AMB-A07-03-02-B","handlingUnit":"CASE","declaredAt":"` + goldenTime + `"}`},
+		{"LocationSlotTakenOutOfService", shared.NewLocationSlotTakenOutOfService(at, code, shared.OutOfService{Reason: shared.OutOfServiceDamage, Since: at, ExpectedBackAt: &back}),
+			p + "locationslot.LocationSlotTakenOutOfService", code.String(), code.String(),
+			`{` + base("locationslot", "LocationSlotTakenOutOfService") + `,"locationCode":"WH1-STOR-AMB-A07-03-02-B","reason":"DAMAGE","since":"` + goldenTime + `","expectedBackAt":"2026-02-04T04:05:06Z"}`},
+		{"LocationSlotReturnedToService", shared.NewLocationSlotReturnedToService(at, code, shared.OutOfService{Reason: shared.OutOfServiceRepair, Since: at.Add(-time.Hour)}),
+			p + "locationslot.LocationSlotReturnedToService", code.String(), code.String(),
+			`{` + base("locationslot", "LocationSlotReturnedToService") + `,"locationCode":"WH1-STOR-AMB-A07-03-02-B","reason":"REPAIR","outOfServiceSince":"2026-02-03T03:05:06Z","returnedAt":"` + goldenTime + `"}`},
 		{"FacilityLayoutImported", shared.NewFacilityLayoutImported(at, 10, 9, 1),
 			p + "locationslot.FacilityLayoutImported", outboundkafka.ImportSubject, goldenID,
 			`{` + base("locationslot", "FacilityLayoutImported") + `,"rowsSubmitted":10,"slotsImported":9,"rowsRejected":1}`},
