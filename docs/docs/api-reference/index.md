@@ -82,17 +82,17 @@ graph LR
 
 | Group | Paths | Operations |
 |---|---:|---:|
-| Sites | 3 | 5 |
-| Zones | 2 | 3 |
+| Sites | 5 | 7 |
+| Zones | 3 | 4 |
 | Aisles | 4 | 6 |
 | Location Types | 2 | 3 |
 | Placement Rules | 2 | 3 |
-| Locations | 6 | 6 |
+| Locations | 9 | 9 |
 | Layout | 6 | 7 |
 | Health | 2 | 2 |
-| **Total** | **27** | **35** |
+| **Total** | **33** | **41** |
 
-Every one of the 35 operations the router mounts — including the `/healthz`
+Every one of the 41 operations the router mounts — including the `/healthz`
 and `/readyz` probes — has a matching operation, at the same path, in
 `apis/openapi.yaml`. The per-route breakdown is on the
 [Endpoint catalogue](./endpoints.md) page.

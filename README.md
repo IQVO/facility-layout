@@ -434,7 +434,8 @@ one. Every `201` carries a `Location` header that resolves.
 Every `POST` (`/sites`, `/sites/{siteCode}/zones`,
 `/sites/{siteCode}/structures`, `/zones/{zoneId}/aisles`,
 `/zones/{zoneId}/cross-aisles`, `/location-types`, `/placement-rules`,
-`/locations`, `/location-imports`, `/locations/{locationCode}/decommissionings`) requires a caller-supplied `Idempotency-Key` header, always
+`/locations`, `/location-imports`, `/locations/{locationCode}/decommissionings`,
+`/locations/{locationCode}/out-of-service-periods`, `/locations/{locationCode}/returns-to-service`) requires a caller-supplied `Idempotency-Key` header, always
 (Postgres-backed `IdempotencyPool`; there is no database-less run). A
 retry with the same key and the same request replays the original
 response verbatim (with `Idempotency-Replayed: true`) instead of double-creating, **when that answer was final for the request**: a `2xx`, and a
@@ -470,6 +471,8 @@ different body is a new request). Missing the header is `400` `idempotency-key-r
 | `POST` | `/locations` | RegisterLocationSlot | `201` + `Location` |
 | `GET` | `/locations/{locationCode}` | Get one slot | `200` |
 | `POST` | `/locations/{locationCode}/decommissionings` | DecommissionLocationSlot | `204` |
+| `POST` | `/locations/{locationCode}/out-of-service-periods` | TakeLocationOutOfService (ADR 0052) | `200` |
+| `POST` | `/locations/{locationCode}/returns-to-service` | ReturnLocationToService (ADR 0052) | `200` |
 | `POST` | `/location-imports` | ImportFacilityLayout (bulk, partial success) | `200` |
 | `PUT` | `/locations/{locationCode}/geometry` | SetLocationGeometry (position, dimensions, pick sequence) | `200` |
 | `PUT` | `/locations/{locationCode}/handling-unit` | DeclareLocationHandlingUnit (`EACH`/`CASE`/`PALLET`, ADR-0040) | `200` |
@@ -501,7 +504,7 @@ points at something that actually has a representation — a `Location` with no
 | `GET` | `/readyz` | Readiness (drain gate plus Postgres ping plus Kafka broker check; flips not-ready at the start of graceful shutdown, ADR-0020, ADR 0039) |
 
 Every route above, including `/healthz` and `/readyz`, is declared at the
-same path in `apis/openapi.yaml` (33 operations over 26 paths).
+same path in `apis/openapi.yaml` (41 operations over 33 paths).
 
 ### Status codes
 

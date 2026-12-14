@@ -2,7 +2,7 @@
 id: endpoints
 title: Endpoint catalogue
 sidebar_label: Endpoint catalogue
-description: All 33 operations across 26 OpenAPI paths, grouped by OpenAPI tag and cross-checked against the chi router.
+description: All 41 operations across 33 OpenAPI paths, grouped by OpenAPI tag and cross-checked against the chi router.
 ---
 
 # Endpoint catalogue
@@ -218,20 +218,20 @@ r.Route("/locations", func(r chi.Router) {
 })
 ```
 
-That is **33 operations**, every one of which has an operation at the same
-path in `apis/openapi.yaml`, grouped under **26 OpenAPI paths**:
+That is **41 operations**, every one of which has an operation at the same
+path in `apis/openapi.yaml`, grouped under **33 OpenAPI paths**:
 
 | Tag | Paths | Operations |
 |---|---:|---:|
-| Sites | 2 | 3 |
-| Zones | 2 | 3 |
+| Sites | 5 | 7 |
+| Zones | 3 | 4 |
 | Aisles | 4 | 6 |
 | Location Types | 2 | 3 |
 | Placement Rules | 2 | 3 |
-| Locations | 6 | 6 |
+| Locations | 9 | 9 |
 | Layout | 6 | 7 |
 | Health | 2 | 2 |
-| **Total** | **26** | **33** |
+| **Total** | **33** | **41** |
 
 The two geometry operations (`setAisleGeometry`, `setLocationGeometry`) are
 declared at the router's `/geometry` paths, and `GET /readyz` (the
