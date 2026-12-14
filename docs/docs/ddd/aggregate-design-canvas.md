@@ -300,17 +300,23 @@ for Dock / WorkCenter), its capacity envelope and optional geometry
 stateDiagram-v2
     [*] --> Active: NewLocationSlot via RegisterLocationSlot
     Active --> Active: SetGeometry and SetPickSequence via SetLocationGeometry
+    Active --> UnderMaintenance: TakeOutOfService via TakeLocationOutOfService (records the period)
+    UnderMaintenance --> Active: ReturnToService via ReturnLocationToService (clears the period)
     UnderMaintenance --> UnderMaintenance: SetGeometry and SetPickSequence
     Active --> Decommissioned: Decommission via DecommissionLocationSlot
-    UnderMaintenance --> Decommissioned: Decommission
+    UnderMaintenance --> Decommissioned: Decommission (clears the period)
     Decommissioned --> Decommissioned: any change rejected
     Decommissioned --> [*]
 ```
 
-Source: `internal/domain/slot/location_slot.go`,
+Source: `internal/domain/slot/location_slot.go`, `service_state.go`,
 `internal/application/usecases/decommission_location_slot.go`,
-`set_location_geometry.go`. Omitted: `RehydrateLocationSlot`. A
-decommissioned code is never re-registered (`ErrDuplicateLocationCode`).
+`location_service_state.go`, `set_location_geometry.go`
+([ADR 0052](../adr/0052-location-out-of-service.md)). Omitted:
+`RehydrateLocationSlot`; a row stored `UnderMaintenance` with no period reads
+as reason `OTHER`, start unknown. A
+decommissioned code is never re-registered (`ErrDuplicateLocationCode`):
+decommission is one-way (ADR 0005).
 
 ### 4. Enforced Invariants
 

@@ -1,13 +1,16 @@
 # Lifecycle, clock and operational rules, taken from the documentation
 # (aggregate-design-canvas State Transitions: "Decommissioned" sites, zones
-# and aisles, "UnderMaintenance ... reachable only by rehydrating a persisted
-# row"; use-cases ChangeSiteTransferCapability / ChangeSiteRole "site active";
-# troubleshooting "heartbeat is not publishing" and "Pod Not Ready (/readyz
-# 503) while /healthz is 200" and the REST slug table).
+# and aisles; use-cases ChangeSiteTransferCapability / ChangeSiteRole "site
+# active"; troubleshooting "heartbeat is not publishing" and "Pod Not Ready
+# (/readyz 503) while /healthz is 200" and the REST slug table).
 #
-# No v1 command sets Decommissioned on a site or zone, or UnderMaintenance on
-# anything, so these states are seeded directly; what the API then does with
-# them is what the documentation specifies.
+# No command sets Decommissioned on a site or zone, or UnderMaintenance on a
+# site, zone or aisle, so these states are seeded directly; what the API then
+# does with them is what the documentation specifies. A slot seeded
+# UnderMaintenance here is a row stored before out-of-service periods were
+# recorded (it reads as reason OTHER, start unknown); the commands that take a
+# slot out of service and return it (ADR 0052) are covered by
+# location_out_of_service.feature.
 
 Feature: Lifecycle states, heartbeat clock and readiness
   A parent that is no longer Active takes no new children and no commands;

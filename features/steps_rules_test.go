@@ -3,8 +3,8 @@ package features_test
 // Wave-3 step definitions: documentation-derived rules (invariants, state
 // transitions, policies and failure modes of docs/contexts/facility-layout)
 // that no earlier scenario pinned. The seeds below reach states no REST
-// command produces in v1 (a Decommissioned site or zone, an UnderMaintenance
-// slot or aisle: "reachable only by rehydrating a persisted row"), the
+// command produces (a Decommissioned site or zone, an UnderMaintenance aisle,
+// a slot stored UnderMaintenance with no recorded period, ADR-0052), the
 // recorded slot-registration metric, and the /readyz drain gate.
 
 import (
@@ -105,9 +105,9 @@ func (w *world) theZoneHasBeenDecommissioned(ctx context.Context, id string) err
 	return w.zones.Save(ctx, z)
 }
 
-// theSlotIsUnderMaintenance rehydrates a registered slot with the legal
-// persisted status no use case sets, as an external facility-management
-// system would have loaded it.
+// theSlotIsUnderMaintenance rehydrates a registered slot as UnderMaintenance
+// with no recorded period, as a row stored before ADR-0052 (or loaded by an
+// external facility-management system) would be: it reads as reason OTHER.
 func (w *world) theSlotIsUnderMaintenance(ctx context.Context, locationCode string) error {
 	code, err := shared.ParseLocationCode(locationCode)
 	if err != nil {

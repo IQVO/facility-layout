@@ -69,9 +69,9 @@ type world struct {
 	// no HTTP surface: the scenario advances the clock and runs one pass.
 	clock     *memory.FixedClock
 	heartbeat *usecases.PublishSiteCapabilityHeartbeats
-	// sites, zones and slots give the lifecycle scenarios the one thing no
-	// REST command offers: a Site, Zone or slot that is Decommissioned or
-	// UnderMaintenance (the docs say v1 only reaches those by rehydration).
+	// sites, zones and slots give the lifecycle scenarios what no REST
+	// command offers: a Site or Zone that is Decommissioned, or an aisle or a
+	// slot stored UnderMaintenance with no recorded period (ADR-0052).
 	sites *memory.SiteRepo
 	zones *memory.ZoneRepo
 	slots *memory.SlotRepo
