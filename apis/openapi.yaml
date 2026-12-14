@@ -2349,6 +2349,106 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /locations/{locationCode}/out-of-service-periods:
+    post:
+      operationId: takeLocationOutOfService
+      summary: Take a location out of service for a while
+      description: >
+        Moves an `Active` slot (a storage location, a dock door, any coded
+        location) to `UnderMaintenance` and records the period: a closed
+        `reason`, `since` (now) and an optional `expectedBackAt`, strictly in
+        the future (ADR 0052). Temporary and reversible:
+        `POST /locations/{locationCode}/returns-to-service` ends it. Not a
+        retirement: decommission stays one-way (ADR 0005) and is legal while
+        the slot is out of service. Publishes LocationSlotTakenOutOfService.
+        A transition resource like `decommissionings` (guideline 1.3 d).
+      tags: [Locations]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/LocationCode"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TakeOutOfServiceRequest"
+            example:
+              reason: DAMAGE
+              expectedBackAt: "2026-12-15T10:00:00Z"
+      responses:
+        "200":
+          description: The slot, now `UnderMaintenance` with its `outOfService` period.
+          headers:
+            Idempotency-Replayed:
+              $ref: "#/components/headers/IdempotencyReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocationSlot"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            The slot is already out of service (`already-out-of-service`) or
+            decommissioned (`already-decommissioned`), or an Idempotency-Key
+            was reused with a different request (`idempotency-key-reused`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: >
+            `reason` is not one of the five values
+            (`unknown-out-of-service-reason`), or `expectedBackAt` is not
+            after now (`expected-back-not-after-now`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /locations/{locationCode}/returns-to-service:
+    post:
+      operationId: returnLocationToService
+      summary: Return an out-of-service location to service
+      description: >
+        Moves an `UnderMaintenance` slot back to `Active` and clears its
+        period (ADR 0052). Publishes LocationSlotReturnedToService. A slot
+        stored `UnderMaintenance` before periods were recorded returns the
+        same way (its period reads reason `OTHER`, start unknown). No body.
+      tags: [Locations]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/LocationCode"
+      responses:
+        "200":
+          description: The slot, now `Active`, without `outOfService`.
+          headers:
+            Idempotency-Replayed:
+              $ref: "#/components/headers/IdempotencyReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocationSlot"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            The slot is not out of service (`not-out-of-service`) or is
+            decommissioned (`already-decommissioned`), or an Idempotency-Key
+            was reused with a different request (`idempotency-key-reused`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /distance:
     get:
       operationId: estimateTravelDistance
@@ -2675,8 +2775,8 @@ components:
       type: string
       description: >
         The lifecycle state shared by every structural aggregate.
-        Decommission is one-way in v1. UnderMaintenance is a legal persisted
-        state that the read models render; no v1 use case sets it.
+        Decommission is one-way. UnderMaintenance means temporarily out of
+        service (ADR 0052): POST .../out-of-service-periods sets it and POST .../returns-to-service ends it; the slot then carries an `outOfService` period.
       enum: [Active, UnderMaintenance, Decommissioned]
       example: Active
 
@@ -3513,6 +3613,47 @@ components:
           $ref: "#/components/schemas/Gln"
         spotKind:
           $ref: "#/components/schemas/SpotKind"
+        outOfService:
+          $ref: "#/components/schemas/OutOfService"
+
+    TakeOutOfServiceRequest:
+      type: object
+      description: Body of `POST /locations/{locationCode}/out-of-service-periods` (ADR 0052).
+      required: [reason]
+      properties:
+        reason:
+          $ref: "#/components/schemas/OutOfServiceReason"
+        expectedBackAt:
+          type: string
+          format: date-time
+          description: When the slot is expected back; strictly after now. An estimate only.
+          example: "2026-12-15T10:00:00Z"
+    OutOfServiceReason:
+      type: string
+      enum: [REPAIR, CLEANING, DAMAGE, INSPECTION, OTHER]
+      description: Why a location is temporarily out of service (ADR 0052).
+      example: DAMAGE
+    OutOfService:
+      type: object
+      description: >
+        The out-of-service period of a location (ADR 0052). Present exactly
+        when `status` is `UnderMaintenance`.
+      required: [reason]
+      properties:
+        reason:
+          $ref: "#/components/schemas/OutOfServiceReason"
+        since:
+          type: string
+          format: date-time
+          description: >
+            When the period started. Omitted when unknown: a location stored
+            `UnderMaintenance` before periods were recorded (reason `OTHER`).
+          example: "2026-12-13T10:00:00Z"
+        expectedBackAt:
+          type: string
+          format: date-time
+          description: When the location is expected back; omitted when no estimate was given.
+          example: "2026-12-15T10:00:00Z"
 
     LocationClassification:
       type: object
