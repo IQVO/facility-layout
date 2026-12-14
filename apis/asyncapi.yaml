@@ -1092,11 +1092,12 @@ components:
       summary: A coded slot (a storage location, a dock door) stopped taking work for a while.
       description: >
         Raised by `TakeLocationOutOfService` (ADR-0052), i.e.
-        `POST /locations/{locationCode}/out-of-service`. Temporary and
-        reversible: the slot stays `Active`, keeps its code, and
-        `LocationSlotReturnedToService` ends the period. It is NOT a
-        retirement: `LocationSlotDecommissioned` stays the one-way fact
-        (ADR-0005), and the slot `status` enum is unchanged. Decommissioning
+        `POST /locations/{locationCode}/out-of-service-periods`. Temporary
+        and reversible: the slot `status` moves `Active` -> `UnderMaintenance`
+        (the value the REST read model already publishes), the slot keeps its
+        code, and `LocationSlotReturnedToService` ends the period. It is NOT
+        a retirement: `LocationSlotDecommissioned` stays the one-way fact
+        (ADR-0005), and the status enum gains no value. Decommissioning
         an out-of-service slot clears the period without a
         `LocationSlotReturnedToService`. CloudEvents `subject` and Kafka key:
         `locationCode` (same partition as that location's other events).
@@ -1145,8 +1146,9 @@ components:
       summary: A slot that was out of service takes work again.
       description: >
         Raised by `ReturnLocationToService` (ADR-0052), i.e.
-        `DELETE /locations/{locationCode}/out-of-service`. Carries the reason
-        and start of the period it ends. Kafka key: `locationCode`.
+        `POST /locations/{locationCode}/returns-to-service`: the slot `status`
+        moves `UnderMaintenance` -> `Active`. Carries the reason and start of
+        the period it ends. Kafka key: `locationCode`.
       payload:
         allOf:
           - $ref: '#/components/schemas/cloudEvent'
@@ -1160,7 +1162,7 @@ components:
                 allOf:
                   - $ref: '#/components/schemas/eventDataBase'
                   - type: object
-                    required: [locationCode, reason, outOfServiceSince, returnedAt]
+                    required: [locationCode, reason, returnedAt]
                     properties:
                       locationCode:
                         type: string
@@ -1168,11 +1170,18 @@ components:
                       reason:
                         type: string
                         enum: [REPAIR, CLEANING, DAMAGE, INSPECTION, OTHER]
-                        description: The reason of the period that ended.
+                        description: >
+                          The reason of the period that ended; `OTHER` for a
+                          slot stored `UnderMaintenance` before periods were
+                          recorded.
                         example: DAMAGE
                       outOfServiceSince:
                         type: string
                         format: date-time
+                        description: >
+                          When the period started. Omitted when unknown (a
+                          slot stored `UnderMaintenance` before periods were
+                          recorded).
                         example: '2026-12-13T10:00:00Z'
                       returnedAt:
                         type: string

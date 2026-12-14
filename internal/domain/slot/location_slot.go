@@ -63,8 +63,8 @@ type LocationSlot struct {
 	// (ADR-0045); the zero values mean none was ever recorded.
 	gln      shared.GLN
 	spotKind shared.SpotKind
-	// outOfService is the reversible service state (ADR-0052); nil means
-	// in service.
+	// outOfService is the out-of-service period of an UnderMaintenance slot
+	// (ADR-0052); nil when none is recorded.
 	outOfService *shared.OutOfService
 	// version is the optimistic-concurrency token (ADR-0025): inert
 	// infrastructure metadata exactly like the aggregate's own id, never
@@ -194,7 +194,7 @@ func (s *LocationSlot) IsActive() bool { return s.status == shared.Active }
 // Decommission permanently retires the slot. One-way in v1: there is no
 // reactivation use case, and re-registering the same code is rejected as a
 // duplicate rather than quietly resurrecting it. An out-of-service slot can
-// be decommissioned; the retirement clears its out-of-service record
+// (UnderMaintenance) be decommissioned; the retirement clears its period
 // (ADR-0052).
 func (s *LocationSlot) Decommission() error {
 	if s.status == shared.Decommissioned {

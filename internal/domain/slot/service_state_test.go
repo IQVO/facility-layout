@@ -18,34 +18,30 @@ func rehydratedWithStatus(t *testing.T, status shared.Status) *slot.LocationSlot
 		status, s.Position(), s.Dimensions(), s.PickSequence(), 1)
 }
 
-func TestNewLocationSlotIsInService(t *testing.T) {
-	s := newActiveSlot(t)
-	if !s.IsInService() {
-		t.Fatal("a new slot must be in service")
-	}
-	if _, out := s.OutOfService(); out {
-		t.Fatal("a new slot must carry no out-of-service record")
+func TestNewLocationSlotIsNotOutOfService(t *testing.T) {
+	if _, out := newActiveSlot(t).OutOfService(); out {
+		t.Fatal("a new slot must not be out of service")
 	}
 }
 
-func TestTakeOutOfServiceRecordsReasonSinceAndExpectedBack(t *testing.T) {
+func TestTakeOutOfServiceMovesActiveToUnderMaintenance(t *testing.T) {
 	s := newActiveSlot(t)
 	back := serviceNow.Add(48 * time.Hour)
 	if err := s.TakeOutOfService(shared.OutOfServiceRepair, &back, serviceNow); err != nil {
 		t.Fatalf("TakeOutOfService: %v", err)
 	}
-	got, out := s.OutOfService()
-	if !out || s.IsInService() {
-		t.Fatal("slot must be out of service")
+	if s.Status() != shared.UnderMaintenance {
+		t.Fatalf("status = %s, want UnderMaintenance", s.Status())
 	}
-	if got.Reason != shared.OutOfServiceRepair || !got.Since.Equal(serviceNow) {
-		t.Fatalf("record = %+v", got)
+	if s.IsActive() {
+		t.Fatal("an out-of-service slot is not Active")
+	}
+	got, out := s.OutOfService()
+	if !out || got.Reason != shared.OutOfServiceRepair || !got.Since.Equal(serviceNow) {
+		t.Fatalf("period = %+v, out = %v", got, out)
 	}
 	if got.ExpectedBackAt == nil || !got.ExpectedBackAt.Equal(back) {
 		t.Fatalf("expectedBackAt = %v, want %v", got.ExpectedBackAt, back)
-	}
-	if s.Status() != shared.Active {
-		t.Fatalf("the lifecycle status must stay Active, got %s", s.Status())
 	}
 }
 
@@ -76,15 +72,15 @@ func TestTakeOutOfServiceRefusals(t *testing.T) {
 			}
 			return s
 		}, shared.OutOfServiceRepair, nil, slot.ErrSlotDecommissioned},
-		{"legacy UnderMaintenance slot is not Active", func(t *testing.T) *slot.LocationSlot {
-			return rehydratedWithStatus(t, shared.UnderMaintenance)
-		}, shared.OutOfServiceRepair, nil, slot.ErrSlotNotActive},
 		{"already out of service", func(t *testing.T) *slot.LocationSlot {
 			s := newActiveSlot(t)
 			if err := s.TakeOutOfService(shared.OutOfServiceDamage, nil, serviceNow); err != nil {
 				t.Fatal(err)
 			}
 			return s
+		}, shared.OutOfServiceRepair, nil, slot.ErrAlreadyOutOfService},
+		{"persisted UnderMaintenance with no period", func(t *testing.T) *slot.LocationSlot {
+			return rehydratedWithStatus(t, shared.UnderMaintenance)
 		}, shared.OutOfServiceRepair, nil, slot.ErrAlreadyOutOfService},
 		{"unknown reason", newActiveSlot, "BROKEN", nil, shared.ErrUnknownOutOfServiceReason},
 		{"empty reason", newActiveSlot, "", nil, shared.ErrUnknownOutOfServiceReason},
@@ -94,28 +90,29 @@ func TestTakeOutOfServiceRefusals(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			s := tc.slot(t)
-			_, wasOut := s.OutOfService()
+			status := s.Status()
+			was, wasOut := s.OutOfService()
 			err := s.TakeOutOfService(tc.reason, tc.back, serviceNow)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
 			}
-			if _, out := s.OutOfService(); out != wasOut {
-				t.Fatal("a refused command must not change the service state")
+			now, out := s.OutOfService()
+			if s.Status() != status || out != wasOut || now.Reason != was.Reason {
+				t.Fatal("a refused command must not change the slot")
 			}
 		})
 	}
 }
 
 func TestEveryReasonIsAccepted(t *testing.T) {
-	for _, reason := range []shared.OutOfServiceReason{shared.OutOfServiceRepair, shared.OutOfServiceCleaning,
-		shared.OutOfServiceDamage, shared.OutOfServiceInspection, shared.OutOfServiceOther} {
+	for _, reason := range shared.OutOfServiceReasons() {
 		if err := newActiveSlot(t).TakeOutOfService(reason, nil, serviceNow); err != nil {
 			t.Fatalf("%s: %v", reason, err)
 		}
 	}
 }
 
-func TestReturnToServiceClearsTheRecordAndReturnsIt(t *testing.T) {
+func TestReturnToServiceMovesBackToActiveAndReturnsThePeriod(t *testing.T) {
 	s := newActiveSlot(t)
 	if err := s.TakeOutOfService(shared.OutOfServiceInspection, nil, serviceNow); err != nil {
 		t.Fatal(err)
@@ -125,10 +122,13 @@ func TestReturnToServiceClearsTheRecordAndReturnsIt(t *testing.T) {
 		t.Fatalf("ReturnToService: %v", err)
 	}
 	if was.Reason != shared.OutOfServiceInspection || !was.Since.Equal(serviceNow) {
-		t.Fatalf("returned record = %+v", was)
+		t.Fatalf("returned period = %+v", was)
 	}
-	if !s.IsInService() {
-		t.Fatal("slot must be back in service")
+	if s.Status() != shared.Active {
+		t.Fatalf("status = %s, want Active", s.Status())
+	}
+	if _, out := s.OutOfService(); out {
+		t.Fatal("the period must be cleared")
 	}
 	// The cycle repeats: a returned slot can be taken out again.
 	if err := s.TakeOutOfService(shared.OutOfServiceOther, nil, serviceNow); err != nil {
@@ -136,7 +136,22 @@ func TestReturnToServiceClearsTheRecordAndReturnsIt(t *testing.T) {
 	}
 }
 
-func TestReturnToServiceRefusedWhenInService(t *testing.T) {
+func TestReturnToServiceOfAPersistedUnderMaintenanceSlotWithNoPeriod(t *testing.T) {
+	s := rehydratedWithStatus(t, shared.UnderMaintenance)
+	got, out := s.OutOfService()
+	if !out || got.Reason != shared.OutOfServiceOther || !got.Since.IsZero() || got.ExpectedBackAt != nil {
+		t.Fatalf("a period-less UnderMaintenance slot reads as OTHER since unknown, got %+v, %v", got, out)
+	}
+	was, err := s.ReturnToService()
+	if err != nil {
+		t.Fatalf("ReturnToService: %v", err)
+	}
+	if was.Reason != shared.OutOfServiceOther || !was.Since.IsZero() || s.Status() != shared.Active {
+		t.Fatalf("returned %+v, status %s", was, s.Status())
+	}
+}
+
+func TestReturnToServiceRefusedWhenActive(t *testing.T) {
 	if _, err := newActiveSlot(t).ReturnToService(); !errors.Is(err, slot.ErrNotOutOfService) {
 		t.Fatalf("err = %v, want ErrNotOutOfService", err)
 	}
@@ -150,9 +165,12 @@ func TestReturnToServiceRefusedOnDecommissionedSlot(t *testing.T) {
 	if _, err := s.ReturnToService(); !errors.Is(err, slot.ErrSlotDecommissioned) {
 		t.Fatalf("err = %v, want ErrSlotDecommissioned", err)
 	}
+	if s.Status() != shared.Decommissioned {
+		t.Fatal("decommission stays one-way")
+	}
 }
 
-func TestDecommissionOfAnOutOfServiceSlotClearsTheRecord(t *testing.T) {
+func TestDecommissionOfAnOutOfServiceSlotClearsThePeriod(t *testing.T) {
 	s := newActiveSlot(t)
 	if err := s.TakeOutOfService(shared.OutOfServiceDamage, nil, serviceNow); err != nil {
 		t.Fatal(err)
@@ -161,7 +179,7 @@ func TestDecommissionOfAnOutOfServiceSlotClearsTheRecord(t *testing.T) {
 		t.Fatalf("Decommission: %v", err)
 	}
 	if _, out := s.OutOfService(); out {
-		t.Fatal("decommission must clear the out-of-service record")
+		t.Fatal("decommission must clear the period")
 	}
 	if s.Status() != shared.Decommissioned {
 		t.Fatalf("status = %s", s.Status())
@@ -169,20 +187,20 @@ func TestDecommissionOfAnOutOfServiceSlotClearsTheRecord(t *testing.T) {
 }
 
 func TestWithPersistedOutOfServiceRestoresWithoutValidation(t *testing.T) {
-	s := rehydratedWithStatus(t, shared.Active)
+	s := rehydratedWithStatus(t, shared.UnderMaintenance)
 	rec := shared.OutOfService{Reason: shared.OutOfServiceRepair, Since: serviceNow}
 	s.WithPersistedOutOfService(&rec)
 	got, out := s.OutOfService()
-	if !out || got.Reason != shared.OutOfServiceRepair {
+	if !out || got.Reason != shared.OutOfServiceRepair || !got.Since.Equal(serviceNow) {
 		t.Fatalf("restored = %+v, %v", got, out)
 	}
 	s.WithPersistedOutOfService(nil)
-	if !s.IsInService() {
-		t.Fatal("nil restores in service")
+	if got, _ := s.OutOfService(); got.Reason != shared.OutOfServiceOther {
+		t.Fatalf("nil period on UnderMaintenance reads OTHER, got %q", got.Reason)
 	}
 }
 
-func TestOutOfServiceRecordIsACopy(t *testing.T) {
+func TestOutOfServicePeriodIsACopy(t *testing.T) {
 	s := newActiveSlot(t)
 	back := serviceNow.Add(time.Hour)
 	if err := s.TakeOutOfService(shared.OutOfServiceRepair, &back, serviceNow); err != nil {
@@ -196,6 +214,6 @@ func TestOutOfServiceRecordIsACopy(t *testing.T) {
 	*got.ExpectedBackAt = time.Time{}
 	again, _ := s.OutOfService()
 	if again.ExpectedBackAt.IsZero() {
-		t.Fatal("OutOfService must not expose the slot's own record")
+		t.Fatal("OutOfService must not expose the slot's own period")
 	}
 }

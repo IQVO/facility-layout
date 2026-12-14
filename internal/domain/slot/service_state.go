@@ -7,38 +7,31 @@ import (
 	"github.com/claudioed/facility-layout/internal/domain/shared"
 )
 
-// The service state (ADR-0052) is a reversible fact SEPARATE from the
-// lifecycle Status: an out-of-service slot is still Active (its code is
-// still valid and resolves), it only takes no work for a while. Retirement
-// stays the one-way Decommission (ADR-0005). It lives in its own file
-// because location_slot.go sits near the fleet's 300 code-line cap.
+// Taking a slot out of service (ADR-0052) moves its lifecycle Status from
+// Active to UnderMaintenance and records the period (reason, since,
+// optional expected return); returning it moves it back to Active. The
+// period exists exactly when the status is UnderMaintenance. Retirement
+// stays the one-way Decommission (ADR-0005), legal from both states. It
+// lives in its own file because location_slot.go sits near the fleet's 300
+// code-line cap.
 
 var (
-	// ErrSlotNotActive is returned when a slot whose lifecycle status is
-	// not Active (the legacy UnderMaintenance state) is taken out of
-	// service: only an Active slot takes work, so only an Active slot can
-	// stop taking it.
-	ErrSlotNotActive = errors.New("location slot is not active")
-	// ErrAlreadyOutOfService is returned when a slot that is already out of
-	// service is taken out of service again.
+	// ErrAlreadyOutOfService is returned when a slot that is already
+	// UnderMaintenance is taken out of service again.
 	ErrAlreadyOutOfService = errors.New("location slot is already out of service")
-	// ErrNotOutOfService is returned when a slot that is in service is
-	// returned to service.
+	// ErrNotOutOfService is returned when an Active slot is returned to
+	// service.
 	ErrNotOutOfService = errors.New("location slot is not out of service")
 )
 
-// TakeOutOfService records that the slot takes no work for a while, for
-// reason, from now, optionally until expectedBackAt (strictly after now).
-// Legal only on an Active slot that is in service. Checks run in a fixed
-// order: decommissioned, not active, already out, reason, expected back.
+// TakeOutOfService moves an Active slot to UnderMaintenance for reason,
+// from now, optionally until expectedBackAt (strictly after now). Checks
+// run in a fixed order: decommissioned, already out, reason, expected back.
 func (s *LocationSlot) TakeOutOfService(reason shared.OutOfServiceReason, expectedBackAt *time.Time, now time.Time) error {
-	if s.status == shared.Decommissioned {
+	switch s.status {
+	case shared.Decommissioned:
 		return ErrSlotDecommissioned
-	}
-	if s.status != shared.Active {
-		return ErrSlotNotActive
-	}
-	if s.outOfService != nil {
+	case shared.UnderMaintenance:
 		return ErrAlreadyOutOfService
 	}
 	if _, err := shared.ParseOutOfServiceReason(string(reason)); err != nil {
@@ -47,48 +40,52 @@ func (s *LocationSlot) TakeOutOfService(reason shared.OutOfServiceReason, expect
 	if expectedBackAt != nil && !expectedBackAt.After(now) {
 		return shared.ErrExpectedBackNotAfterNow
 	}
-	record := shared.OutOfService{Reason: reason, Since: now, ExpectedBackAt: expectedBackAt}.Copy()
-	s.outOfService = &record
+	period := shared.OutOfService{Reason: reason, Since: now, ExpectedBackAt: expectedBackAt}.Copy()
+	s.status = shared.UnderMaintenance
+	s.outOfService = &period
 	return nil
 }
 
-// ReturnToService ends the slot's out-of-service period and returns the
-// record it ended (for the event). Legal only when the slot is out of
-// service; a Decommissioned slot answers ErrSlotDecommissioned.
+// ReturnToService moves an UnderMaintenance slot back to Active and returns
+// the period it ended (for the event). An Active slot answers
+// ErrNotOutOfService, a Decommissioned one ErrSlotDecommissioned.
 func (s *LocationSlot) ReturnToService() (shared.OutOfService, error) {
-	if s.status == shared.Decommissioned {
+	switch s.status {
+	case shared.Decommissioned:
 		return shared.OutOfService{}, ErrSlotDecommissioned
-	}
-	if s.outOfService == nil {
+	case shared.Active:
 		return shared.OutOfService{}, ErrNotOutOfService
 	}
-	ended := *s.outOfService
+	ended, _ := s.OutOfService()
+	s.status = shared.Active
 	s.outOfService = nil
 	return ended, nil
 }
 
-// OutOfService returns a copy of the slot's out-of-service record and true,
-// or the zero record and false when the slot is in service.
+// OutOfService returns a copy of the slot's out-of-service period and true
+// when the slot is UnderMaintenance, else the zero period and false. A slot
+// stored UnderMaintenance before periods were recorded reads as reason
+// OTHER with an unknown (zero) since.
 func (s *LocationSlot) OutOfService() (shared.OutOfService, bool) {
-	if s.outOfService == nil {
+	if s.status != shared.UnderMaintenance {
 		return shared.OutOfService{}, false
+	}
+	if s.outOfService == nil {
+		return shared.OutOfService{Reason: shared.OutOfServiceOther}, true
 	}
 	return s.outOfService.Copy(), true
 }
 
-// IsInService reports whether the slot carries no out-of-service record.
-func (s *LocationSlot) IsInService() bool { return s.outOfService == nil }
-
-// WithPersistedOutOfService restores the out-of-service record read from
-// storage onto a rehydrated slot without re-running the invariants, exactly
-// like RehydrateLocationSlot itself; nil means in service. Persistence
+// WithPersistedOutOfService restores the period read from storage onto a
+// rehydrated slot without re-running the invariants, exactly like
+// RehydrateLocationSlot itself; nil means none was recorded. Persistence
 // adapters only.
-func (s *LocationSlot) WithPersistedOutOfService(record *shared.OutOfService) *LocationSlot {
-	if record == nil {
+func (s *LocationSlot) WithPersistedOutOfService(period *shared.OutOfService) *LocationSlot {
+	if period == nil {
 		s.outOfService = nil
 		return s
 	}
-	restored := record.Copy()
+	restored := period.Copy()
 	s.outOfService = &restored
 	return s
 }

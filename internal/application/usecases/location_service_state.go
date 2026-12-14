@@ -9,9 +9,9 @@ import (
 	"github.com/claudioed/facility-layout/internal/domain/slot"
 )
 
-// TakeLocationOutOfService records that an existing coded slot (a storage
-// location, a dock door, any functional location) takes no work for a
-// while (ADR-0052). The slot stays Active; ReturnLocationToService ends the
+// TakeLocationOutOfService moves an existing coded slot (a storage
+// location, a dock door, any functional location) from Active to
+// UnderMaintenance with a recorded period (ADR-0052); ReturnLocationToService ends the
 // period. Retirement stays DecommissionLocationSlot (one-way, ADR-0005).
 type TakeLocationOutOfService struct {
 	Slots  ports.SlotRepo
@@ -25,7 +25,7 @@ type TakeLocationOutOfService struct {
 // publishes LocationSlotTakenOutOfService. An unknown reason is
 // shared.ErrUnknownOutOfServiceReason (checked before the slot is read); a
 // missing slot ErrLocationSlotNotFound; the domain refusals are
-// slot.ErrSlotDecommissioned, slot.ErrSlotNotActive,
+// slot.ErrSlotDecommissioned,
 // slot.ErrAlreadyOutOfService and shared.ErrExpectedBackNotAfterNow.
 func (uc *TakeLocationOutOfService) Execute(ctx context.Context, code shared.LocationCode, reason string, expectedBackAt *time.Time) (*slot.LocationSlot, error) {
 	parsed, err := shared.ParseOutOfServiceReason(reason)

@@ -27,20 +27,20 @@ func TestTakeLocationOutOfServiceAndReturn(t *testing.T) {
 	}
 	h.assertPublished("LocationSlotTakenOutOfService")
 	stored, _ := h.slots.FindByCode(h.ctx(), mustCode(t, oosCode))
-	if stored.IsInService() || stored.Status() != shared.Active {
-		t.Fatalf("not persisted as an Active, out-of-service slot: status %s", stored.Status())
+	if stored.Status() != shared.UnderMaintenance {
+		t.Fatalf("not persisted as UnderMaintenance: status %s", stored.Status())
 	}
 
 	s, err = h.returnToService.Execute(h.ctx(), mustCode(t, oosCode))
 	if err != nil {
 		t.Fatalf("return: %v", err)
 	}
-	if !s.IsInService() {
+	if s.Status() != shared.Active {
 		t.Fatal("slot must be back in service")
 	}
 	h.assertPublished("LocationSlotReturnedToService")
 	stored, _ = h.slots.FindByCode(h.ctx(), mustCode(t, oosCode))
-	if !stored.IsInService() {
+	if stored.Status() != shared.Active {
 		t.Fatal("return not persisted")
 	}
 }
@@ -58,7 +58,7 @@ func TestDecommissionOfAnOutOfServiceLocation(t *testing.T) {
 	h.assertPublished("LocationSlotDecommissioned")
 	h.assertNotPublished("LocationSlotReturnedToService")
 	stored, _ := h.slots.FindByCode(h.ctx(), mustCode(t, oosCode))
-	if !stored.IsInService() || stored.Status() != shared.Decommissioned {
+	if _, out := stored.OutOfService(); out || stored.Status() != shared.Decommissioned {
 		t.Fatal("the retirement must clear the out-of-service record")
 	}
 	_, err := h.returnToService.Execute(h.ctx(), mustCode(t, oosCode))

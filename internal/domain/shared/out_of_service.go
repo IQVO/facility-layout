@@ -50,10 +50,10 @@ func ParseOutOfServiceReason(value string) (OutOfServiceReason, error) {
 }
 
 // OutOfService is the record of a structure's temporary unavailability:
-// why, since when, and (optionally) when it is expected back. It is
-// separate from the lifecycle Status: an out-of-service structure is still
-// Active, and returning it to service is a normal, repeatable transition,
-// unlike the one-way Decommission (ADR-0005, ADR-0052).
+// why, since when, and (optionally) when it is expected back. It exists
+// exactly while the structure's Status is UnderMaintenance; returning it to
+// service (back to Active) is a normal, repeatable transition, unlike the
+// one-way Decommission (ADR-0005, ADR-0052).
 type OutOfService struct {
 	Reason OutOfServiceReason
 	Since  time.Time

@@ -3,9 +3,10 @@ package shared
 import "time"
 
 // LocationSlotTakenOutOfService: a slot (a storage location, a dock door,
-// any coded location) stopped taking work for a while (ADR-0052). It stays
-// Active and keeps its code; LocationSlotReturnedToService ends the
-// period. Not a retirement: LocationSlotDecommissioned stays the one-way
+// any coded location) stopped taking work for a while (ADR-0052): its
+// status moved Active -> UnderMaintenance and it keeps its code;
+// LocationSlotReturnedToService ends the period (UnderMaintenance ->
+// Active). Not a retirement: LocationSlotDecommissioned stays the one-way
 // fact (ADR-0005). It lives in its own file because events.go sits near
 // the fleet's 300 code-line cap for a production file.
 type LocationSlotTakenOutOfService struct {
@@ -31,7 +32,9 @@ func NewLocationSlotTakenOutOfService(occurredAt time.Time, code LocationCode, r
 }
 
 // LocationSlotReturnedToService: a slot that was out of service takes work
-// again (ADR-0052). It carries the reason and start of the period it ends.
+// again (ADR-0052). It carries the reason and start of the period it ends;
+// OutOfServiceSince is the zero time for a slot stored UnderMaintenance
+// before periods were recorded (reason OTHER, start unknown).
 type LocationSlotReturnedToService struct {
 	base
 	LocationCode      string
