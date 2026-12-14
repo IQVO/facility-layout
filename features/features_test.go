@@ -149,6 +149,8 @@ func (w *world) start() {
 		ListLocationsByRole:         &usecases.ListLocationsByRole{Sites: sites, Zones: zones, Slots: slots},
 		SetLocationGeometry:         &usecases.SetLocationGeometry{Slots: slots, Events: publisher, Clock: clock},
 		DeclareLocationHandlingUnit: &usecases.DeclareLocationHandlingUnit{Slots: slots, Events: publisher, Clock: clock},
+		TakeLocationOutOfService:    &usecases.TakeLocationOutOfService{Slots: slots, Events: publisher, Clock: clock},
+		ReturnLocationToService:     &usecases.ReturnLocationToService{Slots: slots, Events: publisher, Clock: clock},
 		SetAisleGeometry:            &usecases.SetAisleGeometry{Aisles: aisles, Events: publisher, Clock: clock},
 		RegisterFixedStructure:      &usecases.RegisterFixedStructure{Sites: sites, Structures: structures, Events: publisher, Clock: clock},
 		ListFixedStructures:         &usecases.ListFixedStructures{Sites: sites, Structures: structures},
@@ -1018,6 +1020,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	w.registerSiteRoleSteps(sc)
 	w.registerIdentitySteps(sc)
 	w.registerRulesSteps(sc)
+	w.registerOutOfServiceSteps(sc)
 	w.registerAutomatedStorageSteps(sc)
 	sc.Step(`^the classification reports hazmat (true|false) and temperature class "([^"]*)"$`, w.theClassificationReports)
 }
