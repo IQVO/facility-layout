@@ -96,7 +96,7 @@ cmd/facility-projector/       analytics projector (the only analytical-DB writer
 cmd/facility-reports/         analytics reader (serves /reports/catalog-growth)
 internal/
   domain/                     pure business logic; imports nothing but stdlib and itself
-    shared/                   LocationCode, Capacity, geometry values, enums, the 16 events
+    shared/                   LocationCode, Capacity, geometry values, enums, the 18 events
     site/  zone/  aisle/      the structural aggregates (aisle/ also holds CrossAisle)
     placement/                LocationType, LocationRole, PlacementRule, RuleSet evaluation
     slot/                     LocationSlot — the coded leaf aggregate — and its functional attributes
@@ -174,10 +174,11 @@ an `outOfService` period) and returned with
 `SiteRegistered`, `SiteCapabilityChanged`, `SiteRoleChanged`, `ZoneRegistered`,
 `ZoneTrafficModeDeclared`, `AisleRegistered`, `LocationTypeRegistered`, `PlacementRuleDefined`,
 `LocationSlotRegistered`, `LocationSlotDecommissioned`, `FacilityLayoutImported`,
-`LocationSlotHandlingUnitDeclared`, `LocationGeometryUpdated`,
+`LocationSlotHandlingUnitDeclared`, `LocationSlotTakenOutOfService`,
+`LocationSlotReturnedToService`, `LocationGeometryUpdated`,
 `AisleGeometryUpdated`, `FixedStructureRegistered`, `CrossAisleRegistered`.
 
-All sixteen are published (through the transactional outbox) to
+All eighteen are published (through the transactional outbox) to
 `warehouse.facility.events` (specified in `apis/asyncapi.yaml`) and to
 `warehouse.facility.analytics`. `inventory-storage` consumes
 `ZoneRegistered`, `LocationSlotRegistered` and `LocationSlotDecommissioned`
@@ -870,7 +871,7 @@ Content-Type: application/problem+json
 `apis/openapi.yaml` (OpenAPI 3.0.3) documents every route with full
 request/response schemas, a shared `Problem` component, and real
 domain-grounded examples. `apis/asyncapi.yaml` (AsyncAPI 2.6.0) specifies the
-`warehouse.facility.events` topic, its CloudEvents 1.0 envelope (ADR-0024) and all sixteen messages. The
+`warehouse.facility.events` topic, its CloudEvents 1.0 envelope (ADR-0024) and all eighteen messages. The
 OpenAPI document is linted in CI:
 
 ```sh
