@@ -119,6 +119,8 @@ type locationSlotResponse struct {
 	// SpotKind is only ever present on a Yard slot.
 	GLN      string `json:"gln,omitempty"`
 	SpotKind string `json:"spotKind,omitempty"`
+	// OutOfService is present exactly when status is UnderMaintenance (ADR-0052).
+	OutOfService *outOfServiceResponse `json:"outOfService,omitempty"`
 }
 
 // point3DResponse mirrors point3DRequest for a slot/structure position.

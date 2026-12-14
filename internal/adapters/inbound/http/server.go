@@ -77,6 +77,8 @@ type Server struct {
 	GetZoneGrid                 *usecases.GetZoneGrid
 	SetLocationGeometry         *usecases.SetLocationGeometry
 	DeclareLocationHandlingUnit *usecases.DeclareLocationHandlingUnit
+	TakeLocationOutOfService    *usecases.TakeLocationOutOfService
+	ReturnLocationToService     *usecases.ReturnLocationToService
 	SetAisleGeometry            *usecases.SetAisleGeometry
 	RegisterFixedStructure      *usecases.RegisterFixedStructure
 	ListFixedStructures         *usecases.ListFixedStructures
@@ -253,7 +255,7 @@ func NewRouter(s *Server, logger *slog.Logger, opts ...RouterOption) http.Handle
 		// POST /locations/{locationCode}/decommissionings is the
 		// decommission transition resource (guideline 1.3 d, ADR 0044).
 		idempotent(r).Post("/{locationCode}/decommissionings", s.handleDecommissionLocationSlot)
-		s.mountSlotUpdates(r)
+		s.mountSlotUpdates(r, idempotent(r))
 	})
 
 	return r
@@ -271,10 +273,13 @@ func (s *Server) mountZoneUpdates(r chi.Router) {
 
 // mountSlotUpdates mounts the PUT updates on an existing slot: geometry
 // (ADR-0017) and handling unit (ADR-0040). PUTs are naturally idempotent
-// (same body, same state), so neither takes an Idempotency-Key.
-func (s *Server) mountSlotUpdates(r chi.Router) {
+// (same body, same state), so neither takes an Idempotency-Key. The
+// out-of-service transitions (ADR-0052) are POSTs and go on idem, the
+// Idempotency-Key-wrapped router.
+func (s *Server) mountSlotUpdates(r, idem chi.Router) {
 	r.Put("/{locationCode}/geometry", s.handleSetLocationGeometry)
 	r.Put("/{locationCode}/handling-unit", s.handleDeclareLocationHandlingUnit)
+	s.mountOutOfServiceTransitions(idem)
 }
 
 func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {

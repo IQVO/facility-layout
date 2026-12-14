@@ -99,6 +99,8 @@ func newServer(a adapterSet, clock ports.Clock, locationMetrics ports.LocationMe
 
 		SetLocationGeometry:         &usecases.SetLocationGeometry{Slots: a.slots, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		DeclareLocationHandlingUnit: &usecases.DeclareLocationHandlingUnit{Slots: a.slots, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
+		TakeLocationOutOfService:    &usecases.TakeLocationOutOfService{Slots: a.slots, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
+		ReturnLocationToService:     &usecases.ReturnLocationToService{Slots: a.slots, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		SetAisleGeometry:            &usecases.SetAisleGeometry{Aisles: a.aisles, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		RegisterFixedStructure:      &usecases.RegisterFixedStructure{Sites: a.sites, Structures: a.structures, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		ListFixedStructures:         &usecases.ListFixedStructures{Sites: a.sites, Structures: a.structures},

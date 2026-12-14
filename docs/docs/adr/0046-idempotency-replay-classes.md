@@ -197,6 +197,10 @@ answer it today; its class is still declared. A slug that several sentinels shar
 | `unknown-status` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `unknown-temperature-class` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `unknown-traffic-mode` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
+| `unknown-out-of-service-reason` | 422 | FINAL | Validation of the request's own fields (ADR 0052): a function of the request alone. |
+| `expected-back-not-after-now` | 422 | FINAL | An `expectedBackAt` at or before the instant of the request never becomes later than it (ADR 0052). |
+| `already-out-of-service` | 409 | RETRYABLE | State of the slot (ADR 0052): a return to service makes the same request succeed. |
+| `not-out-of-service` | 409 | RETRYABLE | State of the slot (ADR 0052): taking it out of service makes the same request succeed. |
 | `unknown-travel-waypoint` | 422 | RETRYABLE | `GET /distance` only (`travel/graph.go:190`, `:193`): the graph has no waypoint for the aisle/bay yet; not keyed. |
 | `work-center-activities-required` | 422 | RETRYABLE | Same (`slot/functional.go:123`) (J4). |
 | `zone-mismatch` | 422 | FINAL | `slot/location_slot.go:110-111`: compares the zone id derived from the location code with the attributes of the zone found by that same id: an invariant of the code, never raised in practice (J7). |
