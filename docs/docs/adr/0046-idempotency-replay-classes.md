@@ -103,7 +103,7 @@ mechanism is proven with a synthetic OUTCOME refusal over the real middleware an
 
 ### 4. The class table
 
-87 problem types: 68 FINAL, 0 OUTCOME, 19 RETRYABLE. This table is held equal to the
+95 problem types: 72 FINAL, 0 OUTCOME, 23 RETRYABLE. This table is held equal to the
 catalogue (slug, status, class) by `TestTheADRClassTableMatchesTheCatalogue`. Every non-FINAL row says why, with
 lines; the FINAL rows that are not plain request validation say why too. "Not keyed" means no keyed route can
 answer it today; its class is still declared. A slug that several sentinels share has one class
@@ -114,6 +114,7 @@ answer it today; its class is still declared. A slug that several sentinels shar
 | `aisle-not-active` | 409 | FINAL | Same for aisles (`register_location_slot.go:308`) (J2). |
 | `aisle-not-found` | 404 | RETRYABLE | The aisle of the location code is not registered yet (`register_location_slot.go:305`); caller-chosen codes (J3). Before any write. |
 | `already-decommissioned` | 409 | FINAL | `slot.Decommission` (`slot/location_slot.go:196`): decommission is one-way (ADR 0005); the sibling aggregates' variants are not reachable from a keyed route (J2). |
+| `already-out-of-service` | 409 | RETRYABLE | State of the slot (ADR 0052): a return to service makes the same request succeed. |
 | `asrs-port-without-automated-storage` | 422 | RETRYABLE | `automated_storage_rule.go:27` (ADR 0048): the aisle holds no active `AutomatedStorage` slot yet; registering it lets the same request pass (the J3 argument). Before any write. |
 | `automated-storage-already-in-aisle` | 409 | RETRYABLE | `automated_storage_rule.go:25` (ADR 0048), or the lost race on migration 0014's partial unique index (`postgres/slot_repo.go`, rolled back with the scope): decommissioning the aisle's AS/RS frees it, so a retry can pass. Nothing committed. |
 | `concurrent-modification` | 409 | RETRYABLE | A version-guarded `Save` of an existing row found it at another version (`postgres/site_repo.go:56-71`, `slot_repo.go:78-104`): the answer depends on another writer's commit (two concurrent `POST /locations/{code}/decommissionings` of one slot). The whole request transaction rolls back, key row included. Proven by `TestReplayClass_ConcurrentModificationLoserIsReleasedAndItsRetryExecutes` (a staged genuine race: the loser's key row is absent, its retry executes and is then stored and replayed). |
@@ -142,6 +143,7 @@ answer it today; its class is still declared. A slug that several sentinels shar
 | `empty-placement-rule-id` | 400 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `empty-site-name` | 400 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `empty-zone-predicate` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
+| `expected-back-not-after-now` | 422 | FINAL | An `expectedBackAt` at or before the instant of the request never becomes later than it (ADR 0052). |
 | `functional-attributes-not-allowed` | 422 | RETRYABLE | Same (`slot/functional.go:114`, `:120`, `:133`) (J4). |
 | `gln-already-assigned` | 409 | FINAL | `gln.go:39`: `location_glns` is claim-only, no row is ever deleted (`postgres/gln_registry.go:28-43`); the claim is the first step of the scope and a refused claim writes nothing (J1). |
 | `idempotency-key-invalid` | 400 | FINAL | The key header of this request; answered before the store. |
@@ -176,6 +178,7 @@ answer it today; its class is still declared. A slug that several sentinels shar
 | `negative-sequence-hint` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `no-route-between-zones` | 422 | RETRYABLE | `GET /distance` only (`estimate_travel_distance.go:88`): depends on the positions recorded so far; not keyed. |
 | `no-route` | 422 | RETRYABLE | `GET /distance` only (`travel/graph.go:233`, `:240`): depends on the travel graph other requests build; not keyed. |
+| `not-out-of-service` | 409 | RETRYABLE | State of the slot (ADR 0052): taking it out of service makes the same request succeed. |
 | `placement-rule-not-found` | 404 | RETRYABLE | `GET /placement-rules/{id}` only (`reads.go:83`), not keyed; caller-chosen rule ids (J3). |
 | `placement-rule-violated` | 422 | RETRYABLE | `placement.Evaluate` (`domain/placement/rules.go:39-40`, `:51-52`) reads the rules and the zone at that moment; a rule defined later (an Allow rule) lets the same request pass (J5). `RegisterLocationSlot` refuses before `atomically`; only a metric is recorded. |
 | `report-store-error` | 500 | RETRYABLE | A 5xx is never stored; `GET /reports/*`, not keyed. |
@@ -191,6 +194,7 @@ answer it today; its class is still declared. A slug that several sentinels shar
 | `unknown-fixed-structure-kind` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `unknown-handling-unit` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `unknown-location-role` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
+| `unknown-out-of-service-reason` | 422 | FINAL | Validation of the request's own fields (ADR 0052): a function of the request alone. |
 | `unknown-placement-effect` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `unknown-query-parameter` | 400 | FINAL | Collection `GET` query; not keyed. |
 | `unknown-spot-kind` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |

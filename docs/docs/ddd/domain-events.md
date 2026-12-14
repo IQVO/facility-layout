@@ -2,12 +2,12 @@
 id: domain-events
 title: Domain events
 sidebar_label: Domain events
-description: The sixteen past-tense facts this context publishes, their CloudEvents type convention, their payload shapes, and who consumes them.
+description: The eighteen past-tense facts this context publishes, their CloudEvents type convention, their payload shapes, and who consumes them.
 ---
 
 # Domain events
 
-This bounded context emits sixteen past-tense domain events. Together they are
+This bounded context emits eighteen past-tense domain events. Together they are
 its **Published Language** — the vocabulary downstream Conformists key off.
 
 :::info[Published to Kafka, specified in AsyncAPI]
@@ -18,7 +18,7 @@ call, to the separate `warehouse.facility.analytics` topic that feeds the
 [analytical data product](../analytics/catalog-growth-report.md)
 ([ADR 0010](../adr/0010-analytical-data-product.md)). The integration topic,
 its CloudEvents 1.0 envelope
-([ADR 0024](../adr/0024-cloudevents-mandatory-envelope.md)) and all sixteen messages are specified in
+([ADR 0024](../adr/0024-cloudevents-mandatory-envelope.md)) and all eighteen messages are specified in
 [`apis/asyncapi.yaml`](https://github.com/IQVO/facility-layout/blob/main/apis/asyncapi.yaml)
 (AsyncAPI 2.6.0).
 
@@ -60,6 +60,8 @@ com.warehouse.wms.facility-layout.locationtype.LocationTypeRegistered
 com.warehouse.wms.facility-layout.placementrule.PlacementRuleDefined
 com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered
 com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned
+com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService
+com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService
 com.warehouse.wms.facility-layout.locationslot.FacilityLayoutImported
 com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared
 com.warehouse.wms.facility-layout.locationslot.LocationGeometryUpdated
@@ -99,7 +101,7 @@ Every event embeds the same base, serialized as:
 `time.Now()` inside the domain — which is what makes event timestamps
 deterministic in tests.
 
-## The sixteen events
+## The eighteen events
 
 ### SiteRegistered
 
@@ -258,6 +260,34 @@ stop offering that location for new work.
 |---|---|
 | `locationCode` | string |
 
+### LocationSlotTakenOutOfService
+
+A slot (a storage location, a dock door) stopped taking work for a while
+([ADR 0052](../adr/0052-location-out-of-service.md)). Its status moved
+`Active` -> `UnderMaintenance`. It is **not** a retirement:
+`LocationSlotDecommissioned` stays the one-way fact (ADR 0005). No consumer
+reads it yet.
+
+| Field | Type |
+|---|---|
+| `locationCode` | string |
+| `reason` | string — `REPAIR`, `CLEANING`, `DAMAGE`, `INSPECTION` or `OTHER` |
+| `since` | string — RFC 3339 instant, equals `occurredAt` |
+| `expectedBackAt` | string — RFC 3339 instant, optional; an estimate only |
+
+### LocationSlotReturnedToService
+
+A slot that was out of service takes work again (ADR 0052). Its status moved
+`UnderMaintenance` -> `Active`. Retiring an out-of-service slot emits only
+`LocationSlotDecommissioned`, never this event.
+
+| Field | Type |
+|---|---|
+| `locationCode` | string |
+| `reason` | string — the reason of the period that ended; `OTHER` for a slot stored `UnderMaintenance` before periods were recorded |
+| `outOfServiceSince` | string — RFC 3339 instant, optional; omitted when the start is unknown |
+| `returnedAt` | string — RFC 3339 instant, equals `occurredAt` |
+
 ### FacilityLayoutImported
 
 A bulk layout import completed. Emitted **once per import call**; the
@@ -361,6 +391,8 @@ site would need an additive `siteCode` (a contract change) for no benefit
 | `com.warehouse.wms.facility-layout.placementrule.PlacementRuleDefined` | `ruleId` | `ruleId` | `DefinePlacementRule` | own projector |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered` | `locationCode` | `locationCode` | `RegisterLocationSlot`, `ImportFacilityLayout` | `inventory-storage`, `warehouse-planning`, `inbound-receiving`, `slotting-optimization`, `pick-face-replenishment`, `task-interleaving`, `dock-scheduling`, `yard-management`, `outbound-shipping`, own projector |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned` | `locationCode` | `locationCode` | `DecommissionLocationSlot` | `inventory-storage`, `warehouse-planning`, `inbound-receiving`, `slotting-optimization`, `pick-face-replenishment`, `task-interleaving`, `dock-scheduling`, `yard-management`, own projector |
+| `com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService` | `locationCode` | `locationCode` | `TakeLocationOutOfService` | none yet (ADR 0052) |
+| `com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService` | `locationCode` | `locationCode` | `ReturnLocationToService` | none yet (ADR 0052) |
 | `com.warehouse.wms.facility-layout.locationslot.FacilityLayoutImported` | event `id` (batch outcome, no aggregate) | `layout-import` | `ImportFacilityLayout` | own projector |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared` | `locationCode` | `locationCode` | `DeclareLocationHandlingUnit` | `inventory-storage` |
 | `com.warehouse.wms.facility-layout.locationslot.LocationGeometryUpdated` | `locationCode` | `locationCode` | `SetLocationGeometry`, `ImportFacilityLayout` | `task-interleaving` |
@@ -387,6 +419,8 @@ Source: `internal/domain/shared/events.go`,
 | `DefinePlacementRule` | `PlacementRuleDefined` |
 | `RegisterLocationSlot` | `LocationSlotRegistered` |
 | `DecommissionLocationSlot` | `LocationSlotDecommissioned` |
+| `TakeLocationOutOfService` | `LocationSlotTakenOutOfService` |
+| `ReturnLocationToService` | `LocationSlotReturnedToService` |
 | `ImportFacilityLayout` | per row: `SiteRegistered` / `ZoneRegistered` / `AisleRegistered` for each parent it creates on first sight, `LocationSlotRegistered` for each successful slot, `LocationGeometryUpdated` when the row carries geometry; then exactly one `FacilityLayoutImported` for the whole call |
 | `SetLocationGeometry` | `LocationGeometryUpdated` |
 | `DeclareLocationHandlingUnit` | `LocationSlotHandlingUnitDeclared` |

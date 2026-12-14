@@ -147,6 +147,8 @@ func newIdempotencyRouterPublishing(t *testing.T, pool *pgxpool.Pool, publisher 
 		},
 
 		DecommissionLocationSlot: &usecases.DecommissionLocationSlot{Slots: slots, Events: publisher, Clock: clock, UnitOfWork: uow},
+		TakeLocationOutOfService: &usecases.TakeLocationOutOfService{Slots: slots, Events: publisher, Clock: clock, UnitOfWork: uow},
+		ReturnLocationToService:  &usecases.ReturnLocationToService{Slots: slots, Events: publisher, Clock: clock, UnitOfWork: uow},
 		ImportFacilityLayout: &usecases.ImportFacilityLayout{
 			Sites: sites, Zones: zones, Aisles: aisles, Slots: slots,
 			LocationTypes: locationTypes, Rules: rules, Events: publisher, Clock: clock, UnitOfWork: uow,

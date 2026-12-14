@@ -107,6 +107,11 @@ var errorCategories = []errorCategory{
 	{shared.ErrUnknownDirection, http.StatusUnprocessableEntity, problemInfo{"unknown-direction", "Unknown aisle direction", classFinal}},
 	{shared.ErrUnknownHandlingUnit, http.StatusUnprocessableEntity, problemInfo{"unknown-handling-unit", "Handling unit must be one of EACH, CASE, PALLET", classFinal}},
 	{shared.ErrUnknownTrafficMode, http.StatusUnprocessableEntity, problemInfo{"unknown-traffic-mode", "Traffic mode must be one of PEDESTRIAN, ROBOT_ONLY, SHARED", classFinal}},
+	{shared.ErrUnknownOutOfServiceReason, http.StatusUnprocessableEntity, problemInfo{"unknown-out-of-service-reason", "Out-of-service reason must be one of REPAIR, CLEANING, DAMAGE, INSPECTION, OTHER", classFinal}},
+	{shared.ErrExpectedBackNotAfterNow, http.StatusUnprocessableEntity, problemInfo{"expected-back-not-after-now", "expectedBackAt must be in the future", classFinal}},
+	// 409: the slot is already in the state the transition leads to (ADR-0052).
+	{slot.ErrAlreadyOutOfService, http.StatusConflict, problemInfo{"already-out-of-service", "The location is already out of service", classRetryable}},
+	{slot.ErrNotOutOfService, http.StatusConflict, problemInfo{"not-out-of-service", "The location is not out of service", classRetryable}},
 	{shared.ErrInvalidGLN, http.StatusUnprocessableEntity, problemInfo{"invalid-gln", "GLN must be 13 digits ending in the GS1 mod-10 check digit", classFinal}},
 	{shared.ErrUnknownSpotKind, http.StatusUnprocessableEntity, problemInfo{"unknown-spot-kind", "Spot kind must be one of PARKING, HOLDING, REEFER_PLUG, HAZMAT, STAGING_LANE", classFinal}},
 	{slot.ErrSpotKindNotAllowed, http.StatusUnprocessableEntity, problemInfo{"spot-kind-not-allowed", "spotKind may only be set on a Yard location", classRetryable}},

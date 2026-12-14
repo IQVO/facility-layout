@@ -172,6 +172,8 @@ channels:
           - $ref: '#/components/messages/placementRuleDefined'
           - $ref: '#/components/messages/locationSlotRegistered'
           - $ref: '#/components/messages/locationSlotDecommissioned'
+          - $ref: '#/components/messages/locationSlotTakenOutOfService'
+          - $ref: '#/components/messages/locationSlotReturnedToService'
           - $ref: '#/components/messages/facilityLayoutImported'
           - $ref: '#/components/messages/locationSlotHandlingUnitDeclared'
           - $ref: '#/components/messages/locationGeometryUpdated'
@@ -223,6 +225,8 @@ channels:
           - $ref: '#/components/messages/placementRuleDefined'
           - $ref: '#/components/messages/locationSlotRegistered'
           - $ref: '#/components/messages/locationSlotDecommissioned'
+          - $ref: '#/components/messages/locationSlotTakenOutOfService'
+          - $ref: '#/components/messages/locationSlotReturnedToService'
           - $ref: '#/components/messages/facilityLayoutImported'
           - $ref: '#/components/messages/locationSlotHandlingUnitDeclared'
           - $ref: '#/components/messages/locationGeometryUpdated'
@@ -1078,6 +1082,112 @@ components:
                     properties:
                       locationCode:
                         type: string
+
+    locationSlotTakenOutOfService:
+      x-no-consumer-reason: "New fact (ADR-0052) with no consumer on develop yet; candidate readers: inventory-storage putaway and picking (skip the location while it is out), yard-management (a dock door out of service), slotting, and the AMR/AS-RS map"
+      name: LocationSlotTakenOutOfService
+      contentType: application/cloudevents+json
+      title: Location slot taken out of service
+      tags: [{ name: locationslot }]
+      summary: A coded slot (a storage location, a dock door) stopped taking work for a while.
+      description: >
+        Raised by `TakeLocationOutOfService` (ADR-0052), i.e.
+        `POST /locations/{locationCode}/out-of-service-periods`. Temporary
+        and reversible: the slot `status` moves `Active` -> `UnderMaintenance`
+        (the value the REST read model already publishes), the slot keeps its
+        code, and `LocationSlotReturnedToService` ends the period. It is NOT
+        a retirement: `LocationSlotDecommissioned` stays the one-way fact
+        (ADR-0005), and the status enum gains no value. Decommissioning
+        an out-of-service slot clears the period without a
+        `LocationSlotReturnedToService`. CloudEvents `subject` and Kafka key:
+        `locationCode` (same partition as that location's other events).
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/cloudEvent'
+          - type: object
+            properties:
+              type:
+                const: com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService
+              dataschema:
+                const: urn:warehouse:facility-layout:events:LocationSlotTakenOutOfService:v1
+              data:
+                allOf:
+                  - $ref: '#/components/schemas/eventDataBase'
+                  - type: object
+                    required: [locationCode, reason, since]
+                    properties:
+                      locationCode:
+                        type: string
+                        example: WH1-STOR-AMB-A07-03-02-B
+                      reason:
+                        type: string
+                        enum: [REPAIR, CLEANING, DAMAGE, INSPECTION, OTHER]
+                        example: DAMAGE
+                      since:
+                        type: string
+                        format: date-time
+                        description: When the period started (equals `occurredAt`).
+                        example: '2026-12-13T10:00:00Z'
+                      expectedBackAt:
+                        type: string
+                        format: date-time
+                        description: >
+                          When the slot is expected back, strictly after
+                          `since`. Omitted when no estimate was given; it is
+                          an estimate, nothing returns the slot automatically.
+                        example: '2026-12-15T10:00:00Z'
+
+    locationSlotReturnedToService:
+      x-no-consumer-reason: "New fact (ADR-0052) with no consumer on develop yet; candidate readers: inventory-storage putaway and picking, yard-management, slotting, and the AMR/AS-RS map"
+      name: LocationSlotReturnedToService
+      contentType: application/cloudevents+json
+      title: Location slot returned to service
+      tags: [{ name: locationslot }]
+      summary: A slot that was out of service takes work again.
+      description: >
+        Raised by `ReturnLocationToService` (ADR-0052), i.e.
+        `POST /locations/{locationCode}/returns-to-service`: the slot `status`
+        moves `UnderMaintenance` -> `Active`. Carries the reason and start of
+        the period it ends. Kafka key: `locationCode`.
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/cloudEvent'
+          - type: object
+            properties:
+              type:
+                const: com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService
+              dataschema:
+                const: urn:warehouse:facility-layout:events:LocationSlotReturnedToService:v1
+              data:
+                allOf:
+                  - $ref: '#/components/schemas/eventDataBase'
+                  - type: object
+                    required: [locationCode, reason, returnedAt]
+                    properties:
+                      locationCode:
+                        type: string
+                        example: WH1-STOR-AMB-A07-03-02-B
+                      reason:
+                        type: string
+                        enum: [REPAIR, CLEANING, DAMAGE, INSPECTION, OTHER]
+                        description: >
+                          The reason of the period that ended; `OTHER` for a
+                          slot stored `UnderMaintenance` before periods were
+                          recorded.
+                        example: DAMAGE
+                      outOfServiceSince:
+                        type: string
+                        format: date-time
+                        description: >
+                          When the period started. Omitted when unknown (a
+                          slot stored `UnderMaintenance` before periods were
+                          recorded).
+                        example: '2026-12-13T10:00:00Z'
+                      returnedAt:
+                        type: string
+                        format: date-time
+                        description: When the slot came back (equals `occurredAt`).
+                        example: '2026-12-14T08:30:00Z'
 
     facilityLayoutImported:
       x-no-consumer-reason: "Published Language fact; consumed on demand"

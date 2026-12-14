@@ -390,6 +390,74 @@ interactions:
       criticality: best-effort
       onFailure: outbox-retry
 
+  # --- TakeLocationOutOfService / LocationSlotTakenOutOfService (ADR-0052)
+  - id: take-location-out-of-service-publish-location-slot-taken-out-of-service
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService }
+    business:
+      capability: facility.location-catalog
+      process: location-slot-out-of-service
+      useCase: TakeLocationOutOfService
+      triggers:
+        - { kind: api, via: rest, ref: takeLocationOutOfService, actor: human:facility-operator }
+      purpose: Announce that a slot was taken out of service for a while (Active to UnderMaintenance), with its reason, start and optional expected return.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: take-location-out-of-service-publish-location-slot-taken-out-of-service-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService }
+    business:
+      capability: facility.location-catalog
+      process: location-slot-out-of-service
+      useCase: TakeLocationOutOfService
+      triggers:
+        - { kind: api, via: rest, ref: takeLocationOutOfService, actor: human:facility-operator }
+      purpose: Analytics copy of LocationSlotTakenOutOfService for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ReturnLocationToService / LocationSlotReturnedToService (ADR-0052)
+  - id: return-location-to-service-publish-location-slot-returned-to-service
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService }
+    business:
+      capability: facility.location-catalog
+      process: location-slot-out-of-service
+      useCase: ReturnLocationToService
+      triggers:
+        - { kind: api, via: rest, ref: returnLocationToService, actor: human:facility-operator }
+      purpose: Announce that a slot that was out of service takes work again (UnderMaintenance to Active), with the reason and start of the period it ends.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: return-location-to-service-publish-location-slot-returned-to-service-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService }
+    business:
+      capability: facility.location-catalog
+      process: location-slot-out-of-service
+      useCase: ReturnLocationToService
+      triggers:
+        - { kind: api, via: rest, ref: returnLocationToService, actor: human:facility-operator }
+      purpose: Analytics copy of LocationSlotReturnedToService for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
   # --- DecommissionLocationSlot / LocationSlotDecommissioned
   - id: decommission-location-slot-publish-location-slot-decommissioned
     technology: event.publish

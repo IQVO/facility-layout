@@ -174,6 +174,7 @@ func toLocationSlotResponse(s *slot.LocationSlot) locationSlotResponse {
 		HandlingUnit: string(s.HandlingUnit()),
 		GLN:          string(s.GLN()),
 		SpotKind:     string(s.SpotKind()),
+		OutOfService: toOutOfServiceResponse(s),
 	}
 	if position := s.Position(); !position.IsZero() {
 		p := toPoint3DResponse(position)

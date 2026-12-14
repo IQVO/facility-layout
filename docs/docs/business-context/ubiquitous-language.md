@@ -71,7 +71,7 @@ to. A ⚠ marks a term whose code name differs from the spoken word — see
 | Term | Meaning |
 |---|---|
 | **Active** | The structure exists and is legal for storage/traversal. |
-| **UnderMaintenance** | The structure exists but is temporarily out of service. A legal persisted state — e.g. loaded from an external facility-management system — that the read models render. v1 exposes no use case that *sets* it, but a slot in it can still be decommissioned. |
+| **UnderMaintenance** | The structure exists but is temporarily out of service. A LocationSlot is put in it by `TakeLocationOutOfService` with a recorded period (reason `REPAIR`/`CLEANING`/`DAMAGE`/`INSPECTION`/`OTHER`, since, optional expected return) and leaves it by `ReturnLocationToService` (ADR 0052). A row stored in it before periods were recorded reads as reason `OTHER`, start unknown. A slot in it can still be decommissioned (one-way, ADR 0005). |
 | **Decommissioned** | Permanently retired. **One-way** in v1: there is no reactivation use case, and re-registering a decommissioned LocationCode is rejected as a duplicate rather than quietly resurrecting the slot. See [ADR 0005](../adr/0005-one-way-decommission.md). |
 | **Chain of custody** | The Site → Zone → Aisle resolution performed before a LocationSlot is allowed to exist. Registering a slot is a chain-of-custody check, not a bare insert. Code: `RegisterLocationSlot.resolveChain`. |
 | **Amnesty** | A real term from the domain reference: where a damaged or mismatched item is set aside during stow. Modelled here as a `LocationType`, because an amnesty position is a physical slot with a shape and a capacity like any other. |

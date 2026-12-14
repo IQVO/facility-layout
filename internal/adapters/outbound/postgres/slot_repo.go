@@ -29,7 +29,8 @@ func NewSlotRepo(pool *pgxpool.Pool) *SlotRepo {
 
 const slotColumns = `code, site_segment, area_segment, zone_segment, aisle_segment,
 	bay_segment, level_segment, position_segment, location_type, role, dock_flow, activities,
-	max_weight_kg, max_volume_m3, status, x_m, y_m, z_m, width_m, depth_m, height_m, pick_sequence, version, handling_unit, gln, spot_kind`
+	max_weight_kg, max_volume_m3, status, x_m, y_m, z_m, width_m, depth_m, height_m, pick_sequence, version, handling_unit, gln, spot_kind,
+	out_of_service_reason, out_of_service_since, out_of_service_expected_back_at`
 
 // Save upserts the slot, version-guarded against a concurrent writer
 // (ADR-0025, optimistic concurrency): on an existing row it only applies
@@ -49,15 +50,17 @@ func (r *SlotRepo) Save(ctx context.Context, s *slot.LocationSlot) error {
 	functional := s.Functional()
 	position := s.Position()
 	dimensions := s.Dimensions()
+	period := periodColumns(s)
 	tag, err := querierFrom(ctx, r.pool).Exec(ctx, `
 		INSERT INTO location_slots (
 			code, site_segment, area_segment, zone_segment, aisle_segment,
 			bay_segment, level_segment, position_segment,
 			zone_id, aisle_id, location_type, role, dock_flow, activities,
 			max_weight_kg, max_volume_m3, status,
-			x_m, y_m, z_m, width_m, depth_m, height_m, pick_sequence, version, handling_unit, gln, spot_kind
+			x_m, y_m, z_m, width_m, depth_m, height_m, pick_sequence, version, handling_unit, gln, spot_kind,
+			out_of_service_reason, out_of_service_since, out_of_service_expected_back_at
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, 1, $26, $27, $28)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, 1, $26, $27, $28, $29, $30, $31)
 		ON CONFLICT (code) DO UPDATE SET
 			location_type = EXCLUDED.location_type,
 			role = EXCLUDED.role,
@@ -74,6 +77,9 @@ func (r *SlotRepo) Save(ctx context.Context, s *slot.LocationSlot) error {
 			height_m = EXCLUDED.height_m,
 			pick_sequence = EXCLUDED.pick_sequence,
 			handling_unit = EXCLUDED.handling_unit,
+			out_of_service_reason = EXCLUDED.out_of_service_reason,
+			out_of_service_since = EXCLUDED.out_of_service_since,
+			out_of_service_expected_back_at = EXCLUDED.out_of_service_expected_back_at,
 			version = location_slots.version + 1
 		WHERE location_slots.version = $25
 	`,
@@ -84,7 +90,8 @@ func (r *SlotRepo) Save(ctx context.Context, s *slot.LocationSlot) error {
 		nullableFloat(s.Capacity()), nullableVolume(s.Capacity()), string(s.Status()),
 		nullablePositionX(position), nullablePositionY(position), nullablePositionZ(position),
 		nullableDimensionWidth(dimensions), nullableDimensionDepth(dimensions), nullableDimensionHeight(dimensions),
-		s.PickSequence(), s.Version(), nullableHandlingUnit(s.HandlingUnit()), nullableGLN(s.GLN()), nullableSpotKind(s.SpotKind()))
+		s.PickSequence(), s.Version(), nullableHandlingUnit(s.HandlingUnit()), nullableGLN(s.GLN()), nullableSpotKind(s.SpotKind()),
+		period.reason, period.since, period.expectedBackAt)
 	if err != nil {
 		if isUniqueViolation(err, automatedStoragePerAisleIndex) {
 			return ports.ErrAutomatedStorageAisleTaken
@@ -185,10 +192,12 @@ func scanSlot(row scanner) (*slot.LocationSlot, error) {
 	var pickSequence *int
 	var version int
 	var handlingUnit, gln, spotKind *string
+	var period outOfServiceColumns
 
 	if err := row.Scan(&raw, &site, &area, &zoneSeg, &aisleSeg, &bay, &level, &position,
 		&locationType, &role, &dockFlow, &activities, &maxWeightKg, &maxVolumeM3, &status,
-		&xM, &yM, &zM, &widthM, &depthM, &heightM, &pickSequence, &version, &handlingUnit, &gln, &spotKind); err != nil {
+		&xM, &yM, &zM, &widthM, &depthM, &heightM, &pickSequence, &version, &handlingUnit, &gln, &spotKind,
+		&period.reason, &period.since, &period.expectedBackAt); err != nil {
 		return nil, err
 	}
 
@@ -225,6 +234,9 @@ func scanSlot(row scanner) (*slot.LocationSlot, error) {
 		rehydrated.WithPersistedHandlingUnit(unit)
 	}
 	restoreIdentity(rehydrated, gln, spotKind)
+	if err := restorePeriod(rehydrated, period); err != nil {
+		return nil, err
+	}
 	return rehydrated, nil
 }
 

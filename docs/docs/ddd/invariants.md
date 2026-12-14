@@ -183,9 +183,10 @@ LocationCode is rejected as a **duplicate** rather than quietly resurrecting
 the slot. The reasoning is recorded in
 [ADR 0005](../adr/0005-one-way-decommission.md).
 
-`UnderMaintenance` is a legal persisted state — e.g. loaded from an external
-facility-management system — that the read models render. v1 exposes no use
-case that sets it, and a slot in it can still be decommissioned.
+A LocationSlot moves Active -> `UnderMaintenance` (TakeOutOfService, with a
+recorded period) and back (ReturnToService) any number of times; the period
+exists exactly while the status is `UnderMaintenance`, and a slot in it can
+still be decommissioned, which clears it (ADR 0052).
 
 ## Bulk import: atomic per row, never all-or-nothing
 

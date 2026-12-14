@@ -267,6 +267,10 @@ func locationSlotKey(event shared.DomainEvent) (string, bool) {
 		return e.LocationCode, true
 	case shared.LocationSlotHandlingUnitDeclared:
 		return e.LocationCode, true
+	case shared.LocationSlotTakenOutOfService:
+		return e.LocationCode, true
+	case shared.LocationSlotReturnedToService:
+		return e.LocationCode, true
 	case shared.LocationGeometryUpdated:
 		return e.LocationCode, true
 	default:

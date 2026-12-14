@@ -52,8 +52,17 @@ curl -i localhost:8080/locations/WH1-STOR-AMB-A07-03-02-B
 ```
 
 - `200` with `"status": "Active"` → the location is real and legal to use.
-- `200` with `"status": "Decommissioned"` or `"UnderMaintenance"` → it exists
-  but must not be used for new work.
+- `200` with `"status": "Decommissioned"` → it was retired for good (one-way,
+  ADR 0005) and must not be used for new work.
+- `200` with `"status": "UnderMaintenance"` → it is out of service for a
+  while and must not be used for new work until it returns to `Active`. The
+  response then carries `outOfService {reason, since?, expectedBackAt?}`, and
+  the transitions are announced by `LocationSlotTakenOutOfService` /
+  `LocationSlotReturnedToService` ([ADR 0052](../adr/0052-location-out-of-service.md)).
+  **inventory-storage does not yet honour `UnderMaintenance`**: its REST
+  client reads only `/locations/{code}/classification` and its facility cache
+  acts only on `LocationSlotDecommissioned`, so an out-of-service location is
+  still offered for put-away there until it adopts the status or the events.
 - `404` → it is not on the map. Whatever produced that code is wrong.
 - `400` → the code is not seven valid `[A-Z0-9]` segments, so it was never a
   location at all.

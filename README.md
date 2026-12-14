@@ -96,7 +96,7 @@ cmd/facility-projector/       analytics projector (the only analytical-DB writer
 cmd/facility-reports/         analytics reader (serves /reports/catalog-growth)
 internal/
   domain/                     pure business logic; imports nothing but stdlib and itself
-    shared/                   LocationCode, Capacity, geometry values, enums, the 16 events
+    shared/                   LocationCode, Capacity, geometry values, enums, the 18 events
     site/  zone/  aisle/      the structural aggregates (aisle/ also holds CrossAisle)
     placement/                LocationType, LocationRole, PlacementRule, RuleSet evaluation
     slot/                     LocationSlot — the coded leaf aggregate — and its functional attributes
@@ -162,9 +162,10 @@ The rejection error always names the specific rule that was violated.
 Decommission is **one-way** in v1 for every aggregate: there is no
 reactivation use case, and re-registering a decommissioned LocationCode is
 rejected as a duplicate rather than quietly resurrecting the slot.
-`UnderMaintenance` is a legal persisted state (e.g. loaded from an external
-facility-management system) that the read models render; v1 exposes no use
-case that sets it.
+A location is taken out of service for a while with
+`POST /locations/{code}/out-of-service-periods` (status `UnderMaintenance`, with
+an `outOfService` period) and returned with
+`POST /locations/{code}/returns-to-service` (ADR 0052).
 
 ---
 
@@ -173,10 +174,11 @@ case that sets it.
 `SiteRegistered`, `SiteCapabilityChanged`, `SiteRoleChanged`, `ZoneRegistered`,
 `ZoneTrafficModeDeclared`, `AisleRegistered`, `LocationTypeRegistered`, `PlacementRuleDefined`,
 `LocationSlotRegistered`, `LocationSlotDecommissioned`, `FacilityLayoutImported`,
-`LocationSlotHandlingUnitDeclared`, `LocationGeometryUpdated`,
+`LocationSlotHandlingUnitDeclared`, `LocationSlotTakenOutOfService`,
+`LocationSlotReturnedToService`, `LocationGeometryUpdated`,
 `AisleGeometryUpdated`, `FixedStructureRegistered`, `CrossAisleRegistered`.
 
-All sixteen are published (through the transactional outbox) to
+All eighteen are published (through the transactional outbox) to
 `warehouse.facility.events` (specified in `apis/asyncapi.yaml`) and to
 `warehouse.facility.analytics`. `inventory-storage` consumes
 `ZoneRegistered`, `LocationSlotRegistered` and `LocationSlotDecommissioned`
@@ -432,7 +434,8 @@ one. Every `201` carries a `Location` header that resolves.
 Every `POST` (`/sites`, `/sites/{siteCode}/zones`,
 `/sites/{siteCode}/structures`, `/zones/{zoneId}/aisles`,
 `/zones/{zoneId}/cross-aisles`, `/location-types`, `/placement-rules`,
-`/locations`, `/location-imports`, `/locations/{locationCode}/decommissionings`) requires a caller-supplied `Idempotency-Key` header, always
+`/locations`, `/location-imports`, `/locations/{locationCode}/decommissionings`,
+`/locations/{locationCode}/out-of-service-periods`, `/locations/{locationCode}/returns-to-service`) requires a caller-supplied `Idempotency-Key` header, always
 (Postgres-backed `IdempotencyPool`; there is no database-less run). A
 retry with the same key and the same request replays the original
 response verbatim (with `Idempotency-Replayed: true`) instead of double-creating, **when that answer was final for the request**: a `2xx`, and a
@@ -468,6 +471,8 @@ different body is a new request). Missing the header is `400` `idempotency-key-r
 | `POST` | `/locations` | RegisterLocationSlot | `201` + `Location` |
 | `GET` | `/locations/{locationCode}` | Get one slot | `200` |
 | `POST` | `/locations/{locationCode}/decommissionings` | DecommissionLocationSlot | `204` |
+| `POST` | `/locations/{locationCode}/out-of-service-periods` | TakeLocationOutOfService (ADR 0052) | `200` |
+| `POST` | `/locations/{locationCode}/returns-to-service` | ReturnLocationToService (ADR 0052) | `200` |
 | `POST` | `/location-imports` | ImportFacilityLayout (bulk, partial success) | `200` |
 | `PUT` | `/locations/{locationCode}/geometry` | SetLocationGeometry (position, dimensions, pick sequence) | `200` |
 | `PUT` | `/locations/{locationCode}/handling-unit` | DeclareLocationHandlingUnit (`EACH`/`CASE`/`PALLET`, ADR-0040) | `200` |
@@ -499,7 +504,7 @@ points at something that actually has a representation — a `Location` with no
 | `GET` | `/readyz` | Readiness (drain gate plus Postgres ping plus Kafka broker check; flips not-ready at the start of graceful shutdown, ADR-0020, ADR 0039) |
 
 Every route above, including `/healthz` and `/readyz`, is declared at the
-same path in `apis/openapi.yaml` (33 operations over 26 paths).
+same path in `apis/openapi.yaml` (41 operations over 33 paths).
 
 ### Status codes
 
@@ -869,7 +874,7 @@ Content-Type: application/problem+json
 `apis/openapi.yaml` (OpenAPI 3.0.3) documents every route with full
 request/response schemas, a shared `Problem` component, and real
 domain-grounded examples. `apis/asyncapi.yaml` (AsyncAPI 2.6.0) specifies the
-`warehouse.facility.events` topic, its CloudEvents 1.0 envelope (ADR-0024) and all sixteen messages. The
+`warehouse.facility.events` topic, its CloudEvents 1.0 envelope (ADR-0024) and all eighteen messages. The
 OpenAPI document is linted in CI:
 
 ```sh

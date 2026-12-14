@@ -244,6 +244,18 @@ const sidebar: SidebarsConfig = {
           label: "Permanently retire a location slot",
           className: "api-method post",
         },
+        {
+          type: "doc",
+          id: "api-reference/rest/take-location-out-of-service",
+          label: "Take a location out of service for a while",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/return-location-to-service",
+          label: "Return an out-of-service location to service",
+          className: "api-method post",
+        },
       ],
     },
     {

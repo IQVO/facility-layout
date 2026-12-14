@@ -220,6 +220,10 @@ func slotWireData(env wireEnvelope, event shared.DomainEvent) (any, bool) {
 		return locationSlotHandlingUnitDeclaredData{env, e.LocationCode, string(e.HandlingUnit), e.DeclaredAt}, true
 	case shared.LocationSlotDecommissioned:
 		return locationSlotDecommissionedData{env, e.LocationCode}, true
+	case shared.LocationSlotTakenOutOfService:
+		return locationSlotTakenOutOfServiceData{env, e.LocationCode, string(e.Reason), e.Since, e.ExpectedBackAt}, true
+	case shared.LocationSlotReturnedToService:
+		return locationSlotReturnedToServiceData{env, e.LocationCode, string(e.Reason), knownInstant(e.OutOfServiceSince), e.ReturnedAt}, true
 	case shared.FacilityLayoutImported:
 		return facilityLayoutImportedData{env, e.RowsSubmitted, e.SlotsImported, e.RowsRejected}, true
 	case shared.LocationGeometryUpdated:

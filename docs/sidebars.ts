@@ -180,6 +180,7 @@ const sidebars: SidebarsConfig = {
         'adr/0049-zone-traffic-mode',
         'adr/0050-agent-authority-levels',
         'adr/0051-analytics-consumer-waits-for-its-topic-before-joining',
+        'adr/0052-location-out-of-service',
       ],
     },
   ],
