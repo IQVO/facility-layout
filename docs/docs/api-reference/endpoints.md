@@ -111,6 +111,8 @@ Language for cross-context placement validation (see [ADR
 | `GET` | `/locations/{locationCode}` | [Get one slot](./rest/get-location-slot.api.mdx) | `200` |
 | `GET` | `/locations/{locationCode}/classification` | [Get a slot's resolved hazmat/temperature classification](./rest/get-location-classification.api.mdx) | `200` |
 | `POST` | `/locations/{locationCode}/decommissionings` | [Decommission a slot](./rest/decommission-location-slot.api.mdx) | `204` |
+| `POST` | `/locations/{locationCode}/out-of-service-periods` | [Take a location out of service](./rest/take-location-out-of-service.api.mdx) | `200` |
+| `POST` | `/locations/{locationCode}/returns-to-service` | [Return a location to service](./rest/return-location-to-service.api.mdx) | `200` |
 | `POST` | `/location-imports` | [Import a facility layout](./rest/import-facility-layout.api.mdx) | `200` (partial-success report) |
 | `PUT` | `/locations/{locationCode}/geometry` | [Set a slot's physical geometry](./rest/set-location-geometry.api.mdx) | `200` |
 

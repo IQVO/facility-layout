@@ -162,9 +162,10 @@ The rejection error always names the specific rule that was violated.
 Decommission is **one-way** in v1 for every aggregate: there is no
 reactivation use case, and re-registering a decommissioned LocationCode is
 rejected as a duplicate rather than quietly resurrecting the slot.
-`UnderMaintenance` is a legal persisted state (e.g. loaded from an external
-facility-management system) that the read models render; v1 exposes no use
-case that sets it.
+A location is taken out of service for a while with
+`POST /locations/{code}/out-of-service-periods` (status `UnderMaintenance`, with
+an `outOfService` period) and returned with
+`POST /locations/{code}/returns-to-service` (ADR 0052).
 
 ---
 

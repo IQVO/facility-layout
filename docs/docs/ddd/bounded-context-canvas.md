@@ -296,8 +296,8 @@ Top terms:
   is estimated from the zone's bay pitch (`travel.crossAisleDistance`).
 - Should `FixedStructure` obstacles constrain the travel graph? The domain
   comment says "in a later phase".
-- There is no use case that sets `UnderMaintenance`, decommissions a Site,
-  Zone, Aisle or CrossAisle, or deletes a placement rule — the methods exist
+- There is no use case that decommissions a Site, Zone, Aisle or CrossAisle
+  (a location is taken out of service and returned by ADR 0052), or deletes a placement rule — the methods exist
   on the aggregates but nothing exposes them.
 - Ten of the sixteen event types have no external consumer. Is the
   geometry Published Language worth its contract cost? Only
