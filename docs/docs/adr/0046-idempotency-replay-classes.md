@@ -163,8 +163,8 @@ answer it today; its class is still declared. A slug that several sentinels shar
 | `invalid-report-query` | 400 | FINAL | `GET /reports/*` query; not keyed. |
 | `invalid-site-code` | 400 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `invalid-site-role` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
-| `invalid-zone-code` | 400 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `invalid-z` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
+| `invalid-zone-code` | 400 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `location-slot-not-found` | 404 | RETRYABLE | `POST /locations/{code}/decommissionings` names a code nobody registered yet (`decommission_location_slot.go:28`); location codes are caller-chosen (J3). Before any write. |
 | `location-type-not-found` | 404 | RETRYABLE | A slot or a placement rule names a location type that is not registered yet (`register_location_slot.go:192`, `define_placement_rule.go:29`); caller-chosen names (J3). Before any write. |
 | `location-type-role-mismatch` | 422 | FINAL | `placement.NewLocationType` (`domain/placement/placement.go:97`, ADR 0048): a well-known type name with another role; a function of the request alone. |
@@ -176,8 +176,8 @@ answer it today; its class is still declared. A slug that several sentinels shar
 | `missing-transfer-capability-field` | 400 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `negative-pick-sequence` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `negative-sequence-hint` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
-| `no-route-between-zones` | 422 | RETRYABLE | `GET /distance` only (`estimate_travel_distance.go:88`): depends on the positions recorded so far; not keyed. |
 | `no-route` | 422 | RETRYABLE | `GET /distance` only (`travel/graph.go:233`, `:240`): depends on the travel graph other requests build; not keyed. |
+| `no-route-between-zones` | 422 | RETRYABLE | `GET /distance` only (`estimate_travel_distance.go:88`): depends on the positions recorded so far; not keyed. |
 | `not-out-of-service` | 409 | RETRYABLE | State of the slot (ADR 0052): taking it out of service makes the same request succeed. |
 | `placement-rule-not-found` | 404 | RETRYABLE | `GET /placement-rules/{id}` only (`reads.go:83`), not keyed; caller-chosen rule ids (J3). |
 | `placement-rule-violated` | 422 | RETRYABLE | `placement.Evaluate` (`domain/placement/rules.go:39-40`, `:51-52`) reads the rules and the zone at that moment; a rule defined later (an Allow rule) lets the same request pass (J5). `RegisterLocationSlot` refuses before `atomically`; only a metric is recorded. |

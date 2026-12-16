@@ -59,10 +59,12 @@ curl -i localhost:8080/locations/WH1-STOR-AMB-A07-03-02-B
   response then carries `outOfService {reason, since?, expectedBackAt?}`, and
   the transitions are announced by `LocationSlotTakenOutOfService` /
   `LocationSlotReturnedToService` ([ADR 0052](../adr/0052-location-out-of-service.md)).
-  **inventory-storage does not yet honour `UnderMaintenance`**: its REST
-  client reads only `/locations/{code}/classification` and its facility cache
-  acts only on `LocationSlotDecommissioned`, so an out-of-service location is
-  still offered for put-away there until it adopts the status or the events.
+  inventory-storage honours it from those events: in `LOCATION_LOOKUP_MODE=kafka`
+  its facility cache records the open period and every write that puts new
+  stock into the bin is refused with 409 `location-out-of-service` until the
+  return (its ADR 0060). Stock already in the bin stays usable. In `http`
+  mode its REST client still reads only `/locations/{code}/classification`,
+  so every bin answers in service there.
 - `404` → it is not on the map. Whatever produced that code is wrong.
 - `400` → the code is not seven valid `[A-Z0-9]` segments, so it was never a
   location at all.
