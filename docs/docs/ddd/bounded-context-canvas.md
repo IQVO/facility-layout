@@ -299,7 +299,7 @@ Top terms:
 - There is no use case that decommissions a Site, Zone, Aisle or CrossAisle
   (a location is taken out of service and returned by ADR 0052), or deletes a placement rule — the methods exist
   on the aggregates but nothing exposes them.
-- Twelve of the eighteen event types have no external consumer. Is the
+- Ten of the eighteen event types have no external consumer. Is the
   geometry Published Language worth its contract cost? Only
   `task-interleaving` consumes one geometry event (`LocationGeometryUpdated`);
   `wes-work-planning` still reads distance over REST.

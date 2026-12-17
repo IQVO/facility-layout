@@ -1084,7 +1084,6 @@ components:
                         type: string
 
     locationSlotTakenOutOfService:
-      x-no-consumer-reason: "New fact (ADR-0052) with no consumer on develop yet; candidate readers: inventory-storage putaway and picking (skip the location while it is out), yard-management (a dock door out of service), slotting, and the AMR/AS-RS map"
       name: LocationSlotTakenOutOfService
       contentType: application/cloudevents+json
       title: Location slot taken out of service
@@ -1101,6 +1100,8 @@ components:
         an out-of-service slot clears the period without a
         `LocationSlotReturnedToService`. CloudEvents `subject` and Kafka key:
         `locationCode` (same partition as that location's other events).
+        **Consumed live** by inventory-storage's facility cache, which
+        refuses new stock into the bin while the period is open.
       payload:
         allOf:
           - $ref: '#/components/schemas/cloudEvent'
@@ -1138,7 +1139,6 @@ components:
                         example: '2026-12-15T10:00:00Z'
 
     locationSlotReturnedToService:
-      x-no-consumer-reason: "New fact (ADR-0052) with no consumer on develop yet; candidate readers: inventory-storage putaway and picking, yard-management, slotting, and the AMR/AS-RS map"
       name: LocationSlotReturnedToService
       contentType: application/cloudevents+json
       title: Location slot returned to service
@@ -1148,7 +1148,9 @@ components:
         Raised by `ReturnLocationToService` (ADR-0052), i.e.
         `POST /locations/{locationCode}/returns-to-service`: the slot `status`
         moves `UnderMaintenance` -> `Active`. Carries the reason and start of
-        the period it ends. Kafka key: `locationCode`.
+        the period it ends. Kafka key: `locationCode`. **Consumed live** by
+        inventory-storage's facility cache, which takes new stock into the
+        bin again.
       payload:
         allOf:
           - $ref: '#/components/schemas/cloudEvent'
