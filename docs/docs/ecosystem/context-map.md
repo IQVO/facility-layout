@@ -88,7 +88,7 @@ below), e2e test harnesses, and the `.dlq` topics.
 
 | # | Downstream | U/D patterns | Technology | Status | Evidence |
 |---|---|---|---|---|---|
-| 1 | `inventory-storage` | U: OHS + PL · D: Conformist + ACL (local location-classification cache) | Kafka `warehouse.facility.events` — `com.warehouse.wms.facility-layout.zone.ZoneRegistered`, `com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered`, `com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned`, `com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared` | **Live** when `LOCATION_LOOKUP_MODE=kafka` (process-unique group, replay from the first offset, readiness gated on catch-up) | `inventory-storage`: `internal/adapters/outbound/facilitycache/consumer.go`; this repo: [ADR 0013](../adr/0013-first-published-language-consumer.md) |
+| 1 | `inventory-storage` | U: OHS + PL · D: Conformist + ACL (local location-classification cache) | Kafka `warehouse.facility.events` — `com.warehouse.wms.facility-layout.zone.ZoneRegistered`, `com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered`, `com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned`, `com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared`, `com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService`, `com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService` | **Live** when `LOCATION_LOOKUP_MODE=kafka` (process-unique group, replay from the first offset, readiness gated on catch-up) | `inventory-storage`: `internal/adapters/outbound/facilitycache/consumer.go`; this repo: [ADR 0013](../adr/0013-first-published-language-consumer.md) |
 | 2 | `inventory-storage` | U: OHS + PL · D: Conformist | REST `GET /locations/{locationCode}/classification` | **Wired, rollback path** (`LOCATION_LOOKUP_MODE=http` + `FACILITY_LAYOUT_BASE_URL`) | `inventory-storage`: `internal/adapters/outbound/facilitylayout/client.go`; [ADR 0008](../adr/0008-location-classification-read-endpoint.md) |
 | 3 | `warehouse-planning` | U: OHS + PL · D: Conformist + ACL (hand-mirrored payload folded into a position/station tally) | Kafka `warehouse.facility.events` — `com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered`, `com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned` | **Live** whenever `KAFKA_BROKERS` is set (group `STORAGE_CAPACITY_CONSUMER_GROUP`, default `warehouse-planning-storage-capacity`) | `warehouse-planning`: `internal/adapters/inbound/kafka/storage_capacity_consumer.go`, `cmd/api/main.go` |
 | 4 | `wes-work-planning` | U: OHS + PL · D: Conformist | REST `GET /distance?from=&to=` → `metresM`, `estimated`, `route` | **Live** (`TRAVEL_DISTANCE_MODE=http` + `FACILITY_LAYOUT_BASE_URL`, both set in `warehouse-infra` `helm-values/wes-work-planning.yaml`; the binary default is `permissive`) | `wes-work-planning`: `internal/adapters/outbound/traveldistance/client.go` |
@@ -107,18 +107,18 @@ below), e2e test harnesses, and the `.dlq` topics.
 | — | `order-management`, `process-path-management`, `labor-performance`, `network-fulfillment`, `product-master` | no relationship | — | **Absent** — no client of this context's REST/MCP surface and no consumer of its topics on `develop`; `product-master` (SKU master data, the third `wms` context) neither calls this service nor consumes `warehouse.facility.events`, and this service consumes nothing from it | org-wide code search for `FACILITY_LAYOUT` and `warehouse.facility.events` |
 | — | anything **this** context calls | — | — | **Deliberately absent** — `facility-layout` has no outbound adapter to another service, ever | `internal/adapters/outbound/` holds only Postgres, memory, Kafka publishers, telemetry, boot-retry and analytics-store adapters |
 
-On `warehouse.facility.events`, twelve of the eighteen event types have no
+On `warehouse.facility.events`, ten of the eighteen event types have no
 external consumer today: `SiteRegistered`, `SiteRoleChanged`,
 `AisleRegistered`, `LocationTypeRegistered`, `PlacementRuleDefined`,
 `FacilityLayoutImported`, `AisleGeometryUpdated`, `FixedStructureRegistered`,
-`CrossAisleRegistered`, `ZoneTrafficModeDeclared` ([ADR 0049](../adr/0049-zone-traffic-mode.md):
+`CrossAisleRegistered` and `ZoneTrafficModeDeclared` ([ADR 0049](../adr/0049-zone-traffic-mode.md):
 a fleet controller or material-flow control that needs to know who may work in a
-zone will consume it, none does yet), and `LocationSlotTakenOutOfService` and
-`LocationSlotReturnedToService` ([ADR 0052](../adr/0052-location-out-of-service.md): candidate
-readers are put-away and picking, yard, slotting and the robot map; none reads them yet).
-The consumed six are `ZoneRegistered`,
+zone will consume it, none does yet).
+The consumed eight are `ZoneRegistered`,
 `LocationSlotRegistered`, `LocationSlotDecommissioned`,
-`LocationSlotHandlingUnitDeclared` (inventory-storage),
+`LocationSlotHandlingUnitDeclared`, `LocationSlotTakenOutOfService` and
+`LocationSlotReturnedToService` (the last two by inventory-storage, which takes no
+new stock into an out-of-service bin, [ADR 0052](../adr/0052-location-out-of-service.md)),
 `LocationGeometryUpdated` (task-interleaving) and `SiteCapabilityChanged`
 (network-inventory-planning).
 

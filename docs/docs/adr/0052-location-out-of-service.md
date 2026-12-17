@@ -65,8 +65,9 @@ that no use case set.
    `{locationCode, reason, since, expectedBackAt?}` and
    `LocationSlotReturnedToService`
    `{locationCode, reason, outOfServiceSince?, returnedAt}`, keyed by
-   `locationCode`. They carry `x-no-consumer-reason`: no consumer reads them
-   yet. Candidate readers are inventory-storage putaway and picking,
+   `locationCode`. They carried `x-no-consumer-reason` until a consumer read
+   them. inventory-storage now consumes both (its ADR 0060: no new stock into
+   an out-of-service bin), so the reason is gone. Other candidate readers are
    yard-management, slotting and the AMR/AS-RS map. No existing event
    changes, and the status enum gains no value.
 6. **Storage**: migration 0016 adds nullable `out_of_service_reason`,
@@ -85,11 +86,11 @@ that no use case set.
 - `expectedBackAt` is an estimate: nothing returns a location automatically
   and nothing flags an overdue return. A sweep would need a reader that acts
   on it.
-- Readers that only look at `LocationSlotDecommissioned` (inventory-storage's
-  facility cache, the projector) are unaffected. Until a consumer adopts the
-  new events, an out-of-service location is invisible to them, which is the
-  same as today.
+- Readers that only look at `LocationSlotDecommissioned` (the projector, and
+  any consumer that has not adopted the new events) are unaffected: an
+  out-of-service location is invisible to them, which is the same as before.
 - inventory-storage's REST client reads only
   `/locations/{code}/classification` (hazmat and temperature class), never
-  `status`. So nothing in inventory-storage yet treats `UnderMaintenance` as
-  not usable. That is a consumer follow-up, not a change here.
+  `status`. Its facility cache consumes the two new events instead
+  (inventory-storage ADR 0060): in `LOCATION_LOOKUP_MODE=kafka` no new stock
+  goes into an out-of-service bin.
