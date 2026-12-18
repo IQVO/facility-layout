@@ -56,30 +56,30 @@ func utcOrNil(at *time.Time) *time.Time {
 	return &utc
 }
 
+// listLegacyOutOfServiceSQL is the candidate query of the boot backfill.
+const listLegacyOutOfServiceSQL = `
+		SELECT code FROM location_slots
+		WHERE status = 'UnderMaintenance' AND out_of_service_reason IS NULL AND code > $1
+		ORDER BY code
+		LIMIT $2`
+
 // ListLegacyOutOfService implements ports.LegacyOutOfServiceSource
 // (ADR-0053): rows stored UnderMaintenance with no recorded period, ordered
-// by code, strictly after afterCode, at most limit of them.
-func (r *SlotRepo) ListLegacyOutOfService(ctx context.Context, afterCode string, limit int) ([]shared.LocationCode, error) {
-	rows, err := querierFrom(ctx, r.pool).Query(ctx, `
-		SELECT code FROM location_slots
-		WHERE status = $1 AND out_of_service_reason IS NULL AND code > $2
-		ORDER BY code
-		LIMIT $3`, string(shared.UnderMaintenance), afterCode, limit)
+// by code, strictly after afterCode, at most limit of them. The codes are
+// returned as stored; the use case parses them.
+func (r *SlotRepo) ListLegacyOutOfService(ctx context.Context, afterCode string, limit int) ([]string, error) {
+	rows, err := querierFrom(ctx, r.pool).Query(ctx, listLegacyOutOfServiceSQL, afterCode, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	codes := make([]shared.LocationCode, 0)
+	codes := make([]string, 0)
 	for rows.Next() {
 		var raw string
 		if err := rows.Scan(&raw); err != nil {
 			return nil, err
 		}
-		code, err := shared.ParseLocationCode(raw)
-		if err != nil {
-			return nil, err
-		}
-		codes = append(codes, code)
+		codes = append(codes, raw)
 	}
 	return codes, rows.Err()
 }

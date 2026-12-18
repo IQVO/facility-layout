@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS idx_location_slots_legacy_out_of_service;

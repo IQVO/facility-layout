@@ -48,9 +48,32 @@ func TestOnceStopsAfterTheFirstCleanPass(t *testing.T) {
 	}
 }
 
+// TestOnceWarnsOnceAboutUnreadableCodesAndStops: unreadable stored codes
+// do not trigger a retry; the clean pass logs its INFO and one WARN naming
+// the count and the first code, stripped of CR/LF.
+func TestOnceWarnsOnceAboutUnreadableCodesAndStops(t *testing.T) {
+	a := &scripted{results: []usecases.LegacyOutOfServiceResult{{Announced: 2, Unreadable: 3, FirstUnreadable: "BAD\nCODE"}}, errs: []error{nil}}
+	logs := run(t, a, 5)
+	if a.passes != 1 || strings.Count(logs, "level=WARN") != 1 || !strings.Contains(logs, "unreadable=3") || !strings.Contains(logs, "first=BADCODE") || strings.Contains(logs, "retrying") {
+		t.Fatalf("passes = %d, logs = %s; want one pass, one WARN", a.passes, logs)
+	}
+}
+
+// TestOnceTreatsSlotsThatNoLongerQualifyAsAClean: a pass whose only other
+// outcome is slots that no longer qualify (another replica announced them
+// first, or they were returned) is clean: one INFO, no WARN, no retry. That
+// is the normal first boot of several replicas.
+func TestOnceTreatsSlotsThatNoLongerQualifyAsAClean(t *testing.T) {
+	a := &scripted{results: []usecases.LegacyOutOfServiceResult{{Announced: 1, NoLongerQualifies: 4}}, errs: []error{nil}}
+	logs := run(t, a, 5)
+	if a.passes != 1 || strings.Contains(logs, "level=WARN") || !strings.Contains(logs, "no_longer_qualifies=4") {
+		t.Fatalf("passes = %d, logs = %s; want one clean INFO pass", a.passes, logs)
+	}
+}
+
 func TestOnceRetriesUntilNothingIsLeftBehind(t *testing.T) {
 	a := &scripted{
-		results: []usecases.LegacyOutOfServiceResult{{Announced: 2, Skipped: 1}, {Announced: 1}, {}},
+		results: []usecases.LegacyOutOfServiceResult{{Announced: 2, Conflicted: 1}, {Announced: 1}, {}},
 		errs:    []error{nil, errors.New("conn\nreset"), nil},
 	}
 	logs := run(t, a, 5)
@@ -63,7 +86,7 @@ func TestOnceRetriesUntilNothingIsLeftBehind(t *testing.T) {
 }
 
 func TestOnceGivesUpAfterMaxPasses(t *testing.T) {
-	a := &scripted{results: []usecases.LegacyOutOfServiceResult{{Skipped: 1}}, errs: []error{errors.New("boom")}}
+	a := &scripted{results: []usecases.LegacyOutOfServiceResult{{Conflicted: 1}}, errs: []error{errors.New("boom")}}
 	logs := run(t, a, 3)
 	if a.passes != 3 || !strings.Contains(logs, "level=ERROR") || !strings.Contains(logs, "the next start retries") {
 		t.Fatalf("passes = %d, logs = %s", a.passes, logs)
@@ -71,7 +94,7 @@ func TestOnceGivesUpAfterMaxPasses(t *testing.T) {
 }
 
 func TestOnceDefaultsBoundThePasses(t *testing.T) {
-	a := &scripted{results: []usecases.LegacyOutOfServiceResult{{Skipped: 1}}, errs: []error{nil}}
+	a := &scripted{results: []usecases.LegacyOutOfServiceResult{{Conflicted: 1}}, errs: []error{nil}}
 	o := &backfill.Once{Announcer: a, RetryEvery: time.Millisecond}
 	if err := o.Run(context.Background()); err != nil || a.passes != backfill.DefaultMaxPasses {
 		t.Fatalf("Run = %v after %d passes, want nil after %d", err, a.passes, backfill.DefaultMaxPasses)
@@ -80,7 +103,7 @@ func TestOnceDefaultsBoundThePasses(t *testing.T) {
 
 func TestOnceStopsWhenTheContextEnds(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &scripted{results: []usecases.LegacyOutOfServiceResult{{Skipped: 1}}, errs: []error{context.Canceled}, cancel: cancel}
+	a := &scripted{results: []usecases.LegacyOutOfServiceResult{{Conflicted: 1}}, errs: []error{context.Canceled}, cancel: cancel}
 	o := &backfill.Once{Announcer: a, RetryEvery: time.Hour, MaxPasses: 5}
 	if err := o.Run(ctx); err != nil || a.passes != 1 {
 		t.Fatalf("Run = %v after %d passes, want nil after 1", err, a.passes)
@@ -90,7 +113,7 @@ func TestOnceStopsWhenTheContextEnds(t *testing.T) {
 func TestOnceStopsWhileWaitingWhenTheContextEnds(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	a := &scripted{results: []usecases.LegacyOutOfServiceResult{{Skipped: 1}}, errs: []error{nil}}
+	a := &scripted{results: []usecases.LegacyOutOfServiceResult{{Conflicted: 1}}, errs: []error{nil}}
 	o := &backfill.Once{Announcer: a, RetryEvery: time.Hour, MaxPasses: 5}
 	start := time.Now()
 	if err := o.Run(ctx); err != nil || a.passes != 1 || time.Since(start) > 10*time.Second {

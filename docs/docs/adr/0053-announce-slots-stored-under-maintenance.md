@@ -3,7 +3,7 @@ id: 0053-announce-slots-stored-under-maintenance
 title: "53. Slots stored under maintenance before periods existed are announced once, at boot"
 sidebar_label: 53. Announce legacy out-of-service slots
 sidebar_position: 53
-description: "ADR 0053 — A one-shot, idempotent boot backfill gives every slot stored UnderMaintenance with no out-of-service period the period it was missing (reason OTHER, since the announcement, no expected return) and publishes LocationSlotTakenOutOfService through the transactional outbox in the same unit of work. Safe to run twice and on every replica; no new event, no schema change."
+description: "ADR 0053 — A one-shot, idempotent boot backfill gives every slot stored UnderMaintenance with no out-of-service period the period it was missing (reason OTHER, since the announcement, no expected return) and publishes LocationSlotTakenOutOfService through the transactional outbox in the same unit of work. Safe to run twice and on every replica; no new event; one partial index (migration 0017) keeps the boot query indexed."
 ---
 
 # 53. Slots stored under maintenance before periods existed are announced once, at boot
@@ -54,12 +54,22 @@ since the events carry no version, and dedupes by CloudEvents `id`.
 4. **Safe against concurrent writers.** The save is version-guarded (ADR 0025).
    A slot returned, retired or otherwise changed between the pass's read and
    its write answers `concurrent-modification`; that slot's unit of work rolls
-   back with its outbox row and it is skipped. Replicas booting together race
-   the same way, and exactly one announcement per slot survives.
+   back with its outbox row. Replicas booting together race the same way, and
+   exactly one announcement per slot survives. After a conflict the pass
+   reloads the slot: one that no longer qualifies (the winner announced it, or
+   it was returned or retired) counts as `NoLongerQualifies`, like a slot found
+   in that state on the first read; one that still qualifies counts as
+   `Conflicted`.
 5. **Retry, then stop.** The runner (`internal/adapters/inbound/backfill`)
-   repeats a pass that failed or skipped a slot, 30 s apart and at most 10
-   passes, then stops; what is still left is retried at the next start. It
-   never fails the service: it logs and lets `facility` keep serving.
+   repeats a pass that left work behind (a failure, or a `Conflicted` slot),
+   30 s apart and at most 10 passes, then stops; what is still left is retried
+   at the next start. Slots that no longer qualify are not work left behind,
+   so the normal first boot of several replicas logs one INFO line and no
+   WARN. A listed row whose stored code no longer parses is counted as
+   `Unreadable` and skipped, and the cursor moves past it, so one bad row
+   cannot block the backfill; it is reported (a WARN with the count and the
+   first code), not retried. It never fails the service: it logs and lets
+   `facility` keep serving.
 6. **Rejected alternatives.**
    - A SQL migration that fills the period. It can record the period, but it
      cannot write the outbox row: the CloudEvents envelope is built in Go
@@ -68,12 +78,21 @@ since the events carry no version, and dedupes by CloudEvents `id`.
      (no period) the announcement needs.
    - An operator endpoint or command. It needs someone to remember to call it
      in every environment; the backlog is closed and small, and the boot step
-     costs one indexed query per start once it is empty.
+     costs one indexed query per start once it is empty (decision 7).
    - Adding a status to `LocationSlotRegistered`, or a republish of every
      slot. Both change or flood a published contract to fix a few rows.
+7. **One indexed query per start.** Migration `0017` adds the partial index
+   `idx_location_slots_legacy_out_of_service ON location_slots (code) WHERE
+   status = 'UnderMaintenance' AND out_of_service_reason IS NULL`. It holds
+   only the candidates (none once the backfill is done), so the candidate
+   query reads the index instead of scanning `location_slots` at every start;
+   an integration test EXPLAINs the repository's exact query over 5000
+   in-service slots and asserts the index and no sequential scan. The query
+   spells the predicate as literals so the planner can match the partial
+   index whatever the bind values.
 
-No event, field or schema changes: the AsyncAPI, the OpenAPI and the
-migrations stay as they are.
+No event or field changes: the AsyncAPI and the OpenAPI stay as they are. The
+only schema change is the index of decision 7.
 
 ## Consequences
 

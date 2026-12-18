@@ -104,6 +104,22 @@ func (c conflictingSlots) Save(ctx context.Context, s *slot.LocationSlot) error 
 	return c.SlotRepo.Save(ctx, s)
 }
 
+// FindByCode hands out a detached copy, as Postgres does: the memory twin
+// returns its stored pointer, so a period recorded on a slot whose save was
+// refused would otherwise show up on the reload.
+func (c conflictingSlots) FindByCode(ctx context.Context, code shared.LocationCode) (*slot.LocationSlot, error) {
+	s, err := c.SlotRepo.FindByCode(ctx, code)
+	if err != nil || s == nil {
+		return s, err
+	}
+	copied := slot.RehydrateLocationSlot(s.Code(), s.LocationType(), s.Role(), s.Functional(), s.Capacity(),
+		s.Status(), s.Position(), s.Dimensions(), s.PickSequence(), s.Version())
+	if period, out := s.OutOfService(); out && !period.Since.IsZero() {
+		copied.WithPersistedOutOfService(&period)
+	}
+	return copied, nil
+}
+
 // recordingUnitOfWork marks whether the work it bracketed failed, standing
 // in for the transaction a failure rolls back.
 type recordingUnitOfWork struct{ rolledBack int }
@@ -127,8 +143,8 @@ func TestAnnounceLegacyOutOfServiceSlotsSkipsASlotChangedConcurrently(t *testing
 	uc.UnitOfWork = uow
 
 	res, err := uc.Execute(h.ctx())
-	if err != nil || res != (usecases.LegacyOutOfServiceResult{Announced: 1, Skipped: 1}) {
-		t.Fatalf("run = %+v, %v; want 1 announced, 1 skipped", res, err)
+	if err != nil || res != (usecases.LegacyOutOfServiceResult{Announced: 1, Conflicted: 1}) {
+		t.Fatalf("run = %+v, %v; want 1 announced, 1 conflicted", res, err)
 	}
 	if taken := h.takenEvents(); len(taken) != 1 || taken[0].LocationCode != legacyB || uow.rolledBack != 1 {
 		t.Fatalf("taken = %+v, rolled back %d; want only %s and one rollback", taken, uow.rolledBack, legacyB)
@@ -157,7 +173,7 @@ func TestAnnounceLegacyOutOfServiceSlotsReportsFailuresAndGoesOn(t *testing.T) {
 // failingLegacySource refuses to list.
 type failingLegacySource struct{ err error }
 
-func (f failingLegacySource) ListLegacyOutOfService(context.Context, string, int) ([]shared.LocationCode, error) {
+func (f failingLegacySource) ListLegacyOutOfService(context.Context, string, int) ([]string, error) {
 	return nil, f.err
 }
 
@@ -175,9 +191,9 @@ func TestAnnounceLegacyOutOfServiceSlotsReportsAListFailure(t *testing.T) {
 
 // vanishingLegacySource lists a code the slot repository no longer holds,
 // and a slot that is no longer a legacy one when loaded.
-type vanishingLegacySource struct{ codes []shared.LocationCode }
+type vanishingLegacySource struct{ codes []string }
 
-func (v vanishingLegacySource) ListLegacyOutOfService(_ context.Context, after string, _ int) ([]shared.LocationCode, error) {
+func (v vanishingLegacySource) ListLegacyOutOfService(_ context.Context, after string, _ int) ([]string, error) {
 	if after != "" {
 		return nil, nil
 	}
@@ -189,10 +205,10 @@ func TestAnnounceLegacyOutOfServiceSlotsSkipsASlotThatNoLongerQualifies(t *testi
 	h.seedAmbientAisle()
 	h.mustRegisterSlot(legacyC, "PalletRack")
 	uc := h.announcer(0)
-	uc.Legacy = vanishingLegacySource{codes: []shared.LocationCode{mustCode(t, legacyA), mustCode(t, legacyC)}}
+	uc.Legacy = vanishingLegacySource{codes: []string{legacyA, legacyC}}
 	res, err := uc.Execute(h.ctx())
-	if err != nil || res != (usecases.LegacyOutOfServiceResult{Skipped: 2}) || len(h.takenEvents()) != 0 {
-		t.Fatalf("run = %+v, %v, %d events; want 2 skipped and nothing published", res, err, len(h.takenEvents()))
+	if err != nil || res != (usecases.LegacyOutOfServiceResult{NoLongerQualifies: 2}) || len(h.takenEvents()) != 0 {
+		t.Fatalf("run = %+v, %v, %d events; want 2 no longer qualifying and nothing published", res, err, len(h.takenEvents()))
 	}
 }
 
