@@ -138,7 +138,9 @@ SiteRegistered, SiteCapabilityChanged, SiteRoleChanged, ZoneRegistered,
 ZoneTrafficModeDeclared (ADR-0049), AisleRegistered, LocationTypeRegistered,
 PlacementRuleDefined, LocationSlotRegistered, LocationSlotDecommissioned,
 LocationSlotHandlingUnitDeclared (ADR-0040),
-LocationSlotTakenOutOfService and LocationSlotReturnedToService (ADR-0052),
+LocationSlotTakenOutOfService and LocationSlotReturnedToService (ADR-0052;
+the taken fact is also written once at boot for slots stored UnderMaintenance
+with no period, ADR-0053),
 FacilityLayoutImported (emitted once per bulk import call, carrying a
 count of slots imported — individual `LocationSlotRegistered` events also
 fire per-slot within that same import), and the ADR-0017 geometry events

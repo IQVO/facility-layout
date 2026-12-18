@@ -59,6 +59,10 @@ curl -i localhost:8080/locations/WH1-STOR-AMB-A07-03-02-B
   response then carries `outOfService {reason, since?, expectedBackAt?}`, and
   the transitions are announced by `LocationSlotTakenOutOfService` /
   `LocationSlotReturnedToService` ([ADR 0052](../adr/0052-location-out-of-service.md)).
+  A slot stored `UnderMaintenance` before periods existed gets one
+  `LocationSlotTakenOutOfService` at the first boot of the release that
+  carries ADR 0053, with reason `OTHER` and `since` = the announcement time
+  ([ADR 0053](../adr/0053-announce-slots-stored-under-maintenance.md)).
   inventory-storage honours it from those events: in `LOCATION_LOOKUP_MODE=kafka`
   its facility cache records the open period and every write that puts new
   stock into the bin is refused with 409 `location-out-of-service` until the
