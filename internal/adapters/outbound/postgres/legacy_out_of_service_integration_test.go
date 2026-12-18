@@ -115,7 +115,7 @@ func TestListLegacyOutOfService_SQLFilter(t *testing.T) {
 			t.Fatalf("after %q limit %d: %v, want %v", after, limit, got, want)
 		}
 		for i := range want {
-			if got[i].String() != want[i] {
+			if got[i] != want[i] {
 				t.Fatalf("after %q limit %d: %v, want %v", after, limit, got, want)
 			}
 		}
@@ -261,9 +261,9 @@ func (s staleSlots) FindByCode(ctx context.Context, code shared.LocationCode) (*
 // fixedLegacy lists one code once, as the pre-filter did before the return.
 type fixedLegacy struct{ code shared.LocationCode }
 
-func (l fixedLegacy) ListLegacyOutOfService(_ context.Context, after string, _ int) ([]shared.LocationCode, error) {
+func (l fixedLegacy) ListLegacyOutOfService(_ context.Context, after string, _ int) ([]string, error) {
 	if after != "" {
 		return nil, nil
 	}
-	return []shared.LocationCode{l.code}, nil
+	return []string{l.code.String()}, nil
 }

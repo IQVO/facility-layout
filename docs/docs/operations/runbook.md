@@ -264,6 +264,11 @@ taken fact to the outbox in the same transaction. Nothing to configure.
   after the first), `... pass left slots behind; retrying` (warn, with
   `conflicted` and the `error`), `... left slots behind; the next start
   retries` (error, with the last `error`).
+- A row whose stored code no longer parses as a location code is skipped and
+  the pass moves past it, so it never blocks the others: the clean pass then
+  logs `legacy out-of-service slots with an unreadable stored code were
+  skipped` (warn, `unreadable`, `first`) at every start until the row is
+  fixed or retired by hand.
 - What is still waiting: `SELECT code FROM location_slots WHERE status =
   'UnderMaintenance' AND out_of_service_reason IS NULL;` (served by the
   partial index `idx_location_slots_legacy_out_of_service`, migration 0017)

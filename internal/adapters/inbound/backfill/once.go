@@ -61,6 +61,10 @@ func (o *Once) Run(ctx context.Context) error {
 		if !res.LeftBehind(err) {
 			logger.Info("legacy out-of-service slots announced",
 				"announced", res.Announced, "no_longer_qualifies", res.NoLongerQualifies, "pass", pass)
+			if res.Unreadable > 0 {
+				logger.Warn("legacy out-of-service slots with an unreadable stored code were skipped",
+					"unreadable", res.Unreadable, "first", sanitizeLog(res.FirstUnreadable))
+			}
 			return nil
 		}
 		if pass >= maxPasses {

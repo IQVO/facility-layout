@@ -118,10 +118,13 @@ type SlotRepo interface {
 // slot reader stay unchanged.
 type LegacyOutOfServiceSource interface {
 	// ListLegacyOutOfService returns, ordered by code and at most limit of
-	// them, the codes of such slots strictly after afterCode ("" starts at
-	// the first). It is a pre-filter: the use case re-checks each slot on
-	// the aggregate, and the version guard settles any race.
-	ListLegacyOutOfService(ctx context.Context, afterCode string, limit int) ([]shared.LocationCode, error)
+	// them, the stored codes of such slots strictly after afterCode (""
+	// starts at the first). The codes are returned as stored, unparsed, so
+	// one unreadable row cannot fail the page: the use case parses them,
+	// reports the ones that do not parse and pages past them. It is a
+	// pre-filter: the use case re-checks each slot on the aggregate, and the
+	// version guard settles any race.
+	ListLegacyOutOfService(ctx context.Context, afterCode string, limit int) ([]string, error)
 }
 
 // LocationTypeRepo persists and retrieves LocationType definitions.

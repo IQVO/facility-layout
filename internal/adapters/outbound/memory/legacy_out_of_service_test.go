@@ -44,7 +44,7 @@ func saveWithStatus(t *testing.T, repo *memory.SlotRepo, raw string, status shar
 	return s
 }
 
-func mustList(t *testing.T, repo *memory.SlotRepo, after string, limit int) []shared.LocationCode {
+func mustList(t *testing.T, repo *memory.SlotRepo, after string, limit int) []string {
 	t.Helper()
 	codes, err := repo.ListLegacyOutOfService(context.Background(), after, limit)
 	if err != nil {
@@ -53,13 +53,13 @@ func mustList(t *testing.T, repo *memory.SlotRepo, after string, limit int) []sh
 	return codes
 }
 
-func assertCodes(t *testing.T, got []shared.LocationCode, want ...string) {
+func assertCodes(t *testing.T, got []string, want ...string) {
 	t.Helper()
 	if len(got) != len(want) {
 		t.Fatalf("codes = %v, want %v", got, want)
 	}
 	for i := range want {
-		if got[i].String() != want[i] {
+		if got[i] != want[i] {
 			t.Fatalf("codes = %v, want %v", got, want)
 		}
 	}

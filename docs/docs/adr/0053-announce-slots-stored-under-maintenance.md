@@ -65,8 +65,11 @@ since the events carry no version, and dedupes by CloudEvents `id`.
    30 s apart and at most 10 passes, then stops; what is still left is retried
    at the next start. Slots that no longer qualify are not work left behind,
    so the normal first boot of several replicas logs one INFO line and no
-   WARN. It never fails the service: it logs and lets `facility` keep
-   serving.
+   WARN. A listed row whose stored code no longer parses is counted as
+   `Unreadable` and skipped, and the cursor moves past it, so one bad row
+   cannot block the backfill; it is reported (a WARN with the count and the
+   first code), not retried. It never fails the service: it logs and lets
+   `facility` keep serving.
 6. **Rejected alternatives.**
    - A SQL migration that fills the period. It can record the period, but it
      cannot write the outbox row: the CloudEvents envelope is built in Go

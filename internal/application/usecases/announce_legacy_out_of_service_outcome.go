@@ -20,6 +20,12 @@ type LegacyOutOfServiceResult struct {
 	// read and the write (version guard) that still qualify: work left
 	// behind for the next pass.
 	Conflicted int
+	// Unreadable is the number of listed rows whose stored code no longer
+	// parses as a location code. They are skipped (the pass moves past
+	// them) and reported, not retried: a retry cannot fix them.
+	Unreadable int
+	// FirstUnreadable is the first such stored code, for the log.
+	FirstUnreadable string
 }
 
 // LeftBehind reports whether a pass that returned err left work behind: a
@@ -51,6 +57,14 @@ func (r *LegacyOutOfServiceResult) count(outcome legacyOutcome) {
 		r.Conflicted++
 	case legacyFailed:
 	}
+}
+
+// unreadable counts a stored code that does not parse and keeps the first.
+func (r *LegacyOutOfServiceResult) unreadable(raw string) {
+	if r.Unreadable == 0 {
+		r.FirstUnreadable = raw
+	}
+	r.Unreadable++
 }
 
 // afterConflict reloads a slot whose save lost the version guard: when it

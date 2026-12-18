@@ -57,21 +57,35 @@ func (uc *AnnounceLegacyOutOfServiceSlots) Execute(ctx context.Context) (LegacyO
 			errs = append(errs, fmt.Errorf("list legacy out-of-service slots: %w", err))
 			return res, errors.Join(errs...)
 		}
-		for _, code := range codes {
+		for _, raw := range codes {
 			if err := ctx.Err(); err != nil {
 				return res, errors.Join(append(errs, err)...)
 			}
-			outcome, err := uc.announce(ctx, code)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("announce legacy out-of-service slot %s: %w", code, err))
+			if err := uc.visit(ctx, raw, &res); err != nil {
+				errs = append(errs, err)
 			}
-			res.count(outcome)
 		}
 		if len(codes) < batch {
 			return res, errors.Join(errs...)
 		}
-		after = codes[len(codes)-1].String()
+		after = codes[len(codes)-1]
 	}
+}
+
+// visit handles one stored code: an unreadable one is counted and skipped
+// (the cursor still moves past it), a readable one is announced.
+func (uc *AnnounceLegacyOutOfServiceSlots) visit(ctx context.Context, raw string, res *LegacyOutOfServiceResult) error {
+	code, err := shared.ParseLocationCode(raw)
+	if err != nil {
+		res.unreadable(raw)
+		return nil
+	}
+	outcome, err := uc.announce(ctx, code)
+	res.count(outcome)
+	if err != nil {
+		return fmt.Errorf("announce legacy out-of-service slot %s: %w", code, err)
+	}
+	return nil
 }
 
 // announce records one slot's period and publishes the fact in one unit of

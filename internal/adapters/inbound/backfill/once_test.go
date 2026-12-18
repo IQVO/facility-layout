@@ -48,6 +48,17 @@ func TestOnceStopsAfterTheFirstCleanPass(t *testing.T) {
 	}
 }
 
+// TestOnceWarnsOnceAboutUnreadableCodesAndStops: unreadable stored codes
+// do not trigger a retry; the clean pass logs its INFO and one WARN naming
+// the count and the first code, stripped of CR/LF.
+func TestOnceWarnsOnceAboutUnreadableCodesAndStops(t *testing.T) {
+	a := &scripted{results: []usecases.LegacyOutOfServiceResult{{Announced: 2, Unreadable: 3, FirstUnreadable: "BAD\nCODE"}}, errs: []error{nil}}
+	logs := run(t, a, 5)
+	if a.passes != 1 || strings.Count(logs, "level=WARN") != 1 || !strings.Contains(logs, "unreadable=3") || !strings.Contains(logs, "first=BADCODE") || strings.Contains(logs, "retrying") {
+		t.Fatalf("passes = %d, logs = %s; want one pass, one WARN", a.passes, logs)
+	}
+}
+
 // TestOnceTreatsSlotsThatNoLongerQualifyAsAClean: a pass whose only other
 // outcome is slots that no longer qualify (another replica announced them
 // first, or they were returned) is clean: one INFO, no WARN, no retry. That
