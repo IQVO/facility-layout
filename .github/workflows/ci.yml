@@ -910,3 +910,30 @@ jobs:
 
             Helm chart: `oci://ghcr.io/iqvo/facility-layout:${{ steps.version.outputs.version }}`
             (also attached below as a `.tgz`)
+
+  # ============================================================
+  # CLASSIFICATION: PROPERTY-BASED + FUZZ TESTING (fleet rule property-and-fuzz-testing)
+  # ============================================================
+  # Property tests (pgregory.net/rapid) at 1000 checks and every Fuzz* target for 10s. Both also run, at
+  # their defaults, inside `make test`; this job turns the volume up. No Docker: tests behind the
+  # `integration` tag are not in scope. A crashing fuzz input is under testdata/fuzz/<Target>/: commit it
+  # as a regression seed in the PR that fixes the bug. The nightly run is fuzz-nightly.yml.
+  prop-fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Property tests (make prop)
+        run: make prop
+      - name: Fuzz smoke (make fuzz-smoke)
+        run: make fuzz-smoke
+      - name: Upload crashing fuzz inputs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fuzz-crashers
+          path: "**/testdata/fuzz/**"
+          if-no-files-found: ignore

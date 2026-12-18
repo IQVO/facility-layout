@@ -34,6 +34,8 @@ help: ## Print the available targets
 	@echo "  arch-test     go test ./internal/architecture/... -v (arch-go fitness tests)"
 	@echo "  mutation      gremlins unleash ./internal/domain (same subset/threshold as CI mutation-fast)"
 	@echo "  vuln          govulncheck ./... (supply-chain sensor)"
+	@echo "  prop           property tests (rapid) at 1000 checks per property"
+	@echo "  fuzz-smoke     every Fuzz* target for $(FUZZTIME) each (CI prop-fuzz job; not in check)"
 	@echo "  check         FAST pre-commit bundle: fmt-check vet build lint test"
 	@echo "  check-all     check + coverage arch-test bdd (pre-push gate)"
 
@@ -116,6 +118,17 @@ vuln: ## govulncheck ./...
 		exit 1; \
 	fi
 	govulncheck ./...
+
+# --- property-based and fuzz tests (harness-template v4, fleet rule property-and-fuzz-testing) ---------
+# Property tests use pgregory.net/rapid (`rapid.Check`, `rapid.T.Repeat`); fuzz tests are native Go `Fuzz*`.
+# Both already run under `make test` (rapid at its default 100 checks, fuzz targets on their committed seed
+# corpus), so these two targets only turn the volume up.
+FUZZTIME ?= 10s
+prop: ## property tests at 1000 checks per property (only the packages that import rapid)
+	GO=$(GO) ./scripts/prop.sh 1000
+
+fuzz-smoke: ## every Fuzz* target for $(FUZZTIME) each (the CI prop-fuzz job and the nightly run this)
+	GO=$(GO) ./scripts/fuzz-smoke.sh $(FUZZTIME)
 
 check: fmt-check vet build lint test ## FAST pre-commit bundle
 	@echo "make check: OK"
