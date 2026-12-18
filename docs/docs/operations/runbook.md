@@ -259,7 +259,9 @@ taken fact to the outbox in the same transaction. Nothing to configure.
   behind; retrying` (warn), `... left slots behind; the next start retries`
   (error, with the last `error`).
 - What is still waiting: `SELECT code FROM location_slots WHERE status =
-  'UnderMaintenance' AND out_of_service_reason IS NULL;` should be empty a
+  'UnderMaintenance' AND out_of_service_reason IS NULL;` (served by the
+  partial index `idx_location_slots_legacy_out_of_service`, migration 0017)
+  should be empty a
   minute after a start. If it is not, read the error log above, then the
   outbox relay backlog for the announced rows.
 

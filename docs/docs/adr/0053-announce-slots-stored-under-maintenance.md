@@ -3,7 +3,7 @@ id: 0053-announce-slots-stored-under-maintenance
 title: "53. Slots stored under maintenance before periods existed are announced once, at boot"
 sidebar_label: 53. Announce legacy out-of-service slots
 sidebar_position: 53
-description: "ADR 0053 — A one-shot, idempotent boot backfill gives every slot stored UnderMaintenance with no out-of-service period the period it was missing (reason OTHER, since the announcement, no expected return) and publishes LocationSlotTakenOutOfService through the transactional outbox in the same unit of work. Safe to run twice and on every replica; no new event, no schema change."
+description: "ADR 0053 — A one-shot, idempotent boot backfill gives every slot stored UnderMaintenance with no out-of-service period the period it was missing (reason OTHER, since the announcement, no expected return) and publishes LocationSlotTakenOutOfService through the transactional outbox in the same unit of work. Safe to run twice and on every replica; no new event; one partial index (migration 0017) keeps the boot query indexed."
 ---
 
 # 53. Slots stored under maintenance before periods existed are announced once, at boot
@@ -68,12 +68,21 @@ since the events carry no version, and dedupes by CloudEvents `id`.
      (no period) the announcement needs.
    - An operator endpoint or command. It needs someone to remember to call it
      in every environment; the backlog is closed and small, and the boot step
-     costs one indexed query per start once it is empty.
+     costs one indexed query per start once it is empty (decision 7).
    - Adding a status to `LocationSlotRegistered`, or a republish of every
      slot. Both change or flood a published contract to fix a few rows.
+7. **One indexed query per start.** Migration `0017` adds the partial index
+   `idx_location_slots_legacy_out_of_service ON location_slots (code) WHERE
+   status = 'UnderMaintenance' AND out_of_service_reason IS NULL`. It holds
+   only the candidates (none once the backfill is done), so the candidate
+   query reads the index instead of scanning `location_slots` at every start;
+   an integration test EXPLAINs the repository's exact query over 5000
+   in-service slots and asserts the index and no sequential scan. The query
+   spells the predicate as literals so the planner can match the partial
+   index whatever the bind values.
 
-No event, field or schema changes: the AsyncAPI, the OpenAPI and the
-migrations stay as they are.
+No event or field changes: the AsyncAPI and the OpenAPI stay as they are. The
+only schema change is the index of decision 7.
 
 ## Consequences
 
