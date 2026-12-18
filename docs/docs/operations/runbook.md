@@ -241,6 +241,28 @@ Each heartbeat is a `SiteCapabilityChanged` with a new CloudEvents `id`, a fresh
   active site means the loop is not publishing) and the outbox relay backlog.
   A decommissioned site is not heartbeated and ages out by design.
 
+## Announcing slots stored under maintenance (ADR-0053)
+
+A slot stored `UnderMaintenance` before out-of-service periods existed has no
+period and never published `LocationSlotTakenOutOfService`. At every start
+`facility` runs a one-shot backfill: it records the missing period (reason
+`OTHER`, `since` = now, no expected return) on each such slot and writes the
+taken fact to the outbox in the same transaction. Nothing to configure.
+
+- Idempotent: an announced slot has a period and is never listed again, so a
+  restart or a second replica writes nothing. Replicas race through the slot
+  version guard; a lost race is a skip, not an error.
+- A pass that failed or skipped a slot is retried 30 s later, at most 10
+  passes per start; then the next start retries.
+- Logs: `legacy out-of-service slots announced` (`announced`, `pass`) once it
+  is done (`announced=0` on every start after the first), `... pass left slots
+  behind; retrying` (warn), `... left slots behind; the next start retries`
+  (error, with the last `error`).
+- What is still waiting: `SELECT code FROM location_slots WHERE status =
+  'UnderMaintenance' AND out_of_service_reason IS NULL;` should be empty a
+  minute after a start. If it is not, read the error log above, then the
+  outbox relay backlog for the announced rows.
+
 ## Housekeeping sweeper (ADR-0026)
 
 The sweeper runs inside `facility` whenever Postgres is configured. It sweeps

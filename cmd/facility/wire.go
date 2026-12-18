@@ -29,10 +29,13 @@ type adapterSet struct {
 	zones                  ports.ZoneRepo
 	aisles                 ports.AisleRepo
 	slots                  ports.SlotRepo
-	locationTypes          ports.LocationTypeRepo
-	rules                  ports.PlacementRuleRepo
-	structures             ports.FixedStructureRepo
-	crossAisles            ports.CrossAisleRepo
+	// legacyOutOfService lists the slots stored UnderMaintenance with no
+	// period (ADR 0053); the same Postgres repository as slots.
+	legacyOutOfService ports.LegacyOutOfServiceSource
+	locationTypes      ports.LocationTypeRepo
+	rules              ports.PlacementRuleRepo
+	structures         ports.FixedStructureRepo
+	crossAisles        ports.CrossAisleRepo
 	// glns claims GS1 Global Location Numbers so one number identifies at
 	// most one location (ADR-0045).
 	glns      ports.GLNRegistry
@@ -193,12 +196,14 @@ func buildAdapters(cfg publisherConfig, logger *slog.Logger) (adapterSet, *postg
 	}
 
 	siteRepo := postgres.NewSiteRepo(pool)
+	slotRepo := postgres.NewSlotRepo(pool)
 	base := adapterSet{
 		sites:                  siteRepo,
 		capabilityHeartbeatDue: siteRepo,
 		zones:                  postgres.NewZoneRepo(pool),
 		aisles:                 postgres.NewAisleRepo(pool),
-		slots:                  postgres.NewSlotRepo(pool),
+		slots:                  slotRepo,
+		legacyOutOfService:     slotRepo,
 		glns:                   postgres.NewGLNRegistry(pool),
 		locationTypes:          postgres.NewLocationTypeRepo(pool),
 		rules:                  postgres.NewPlacementRuleRepo(pool),

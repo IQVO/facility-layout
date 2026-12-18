@@ -153,9 +153,10 @@ func run(ctx context.Context) error {
 	sweeperDone := startBackground(sigCtx, logger, sweeper, "housekeeping sweeper running", errCh)
 	defer func() { <-sweeperDone }()
 
-	// The site capability heartbeat (ADR 0041); interval 0 disables it.
-	heartbeatDone := startBackground(sigCtx, logger, capabilityHeartbeat(adapters, system.Clock{}, cfg.siteCapabilityHeartbeatInterval, logger), "site capability heartbeat running", errCh)
-	defer func() { <-heartbeatDone }()
+	// The site capability heartbeat (ADR 0041) and the one-shot legacy
+	// out-of-service announcement (ADR 0053) start now; only the wait for
+	// them is deferred, so the pool outlives both.
+	defer startSlotAndSiteWorkers(sigCtx, logger, adapters, cfg.siteCapabilityHeartbeatInterval, errCh)()
 
 	select {
 	case err := <-errCh:
@@ -191,6 +192,18 @@ func capabilityHeartbeat(a adapterSet, clock ports.Clock, interval time.Duration
 		},
 		Interval: interval,
 		Logger:   logger,
+	}
+}
+
+// startSlotAndSiteWorkers starts the site capability heartbeat (interval 0
+// disables it) and the one-shot legacy out-of-service announcement, and
+// returns a func that waits until both have stopped.
+func startSlotAndSiteWorkers(ctx context.Context, logger *slog.Logger, a adapterSet, heartbeatInterval time.Duration, errCh chan<- error) func() {
+	heartbeatDone := startBackground(ctx, logger, capabilityHeartbeat(a, system.Clock{}, heartbeatInterval, logger), "site capability heartbeat running", errCh)
+	announceDone := startBackground(ctx, logger, legacyOutOfServiceAnnouncer(a, system.Clock{}, logger), "legacy out-of-service announcement running", errCh)
+	return func() {
+		<-announceDone
+		<-heartbeatDone
 	}
 }
 

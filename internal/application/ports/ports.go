@@ -112,6 +112,18 @@ type SlotRepo interface {
 	ListByZone(ctx context.Context, zoneID string) ([]*slot.LocationSlot, error)
 }
 
+// LegacyOutOfServiceSource lists the slots stored UnderMaintenance before
+// out-of-service periods were recorded (ADR-0053): status UnderMaintenance
+// and no period. It is a separate, narrow port so SlotRepo and every other
+// slot reader stay unchanged.
+type LegacyOutOfServiceSource interface {
+	// ListLegacyOutOfService returns, ordered by code and at most limit of
+	// them, the codes of such slots strictly after afterCode ("" starts at
+	// the first). It is a pre-filter: the use case re-checks each slot on
+	// the aggregate, and the version guard settles any race.
+	ListLegacyOutOfService(ctx context.Context, afterCode string, limit int) ([]shared.LocationCode, error)
+}
+
 // LocationTypeRepo persists and retrieves LocationType definitions.
 type LocationTypeRepo interface {
 	// Create inserts a NEW location type; it refuses with

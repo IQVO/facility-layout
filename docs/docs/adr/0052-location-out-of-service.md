@@ -48,7 +48,9 @@ that no use case set.
 3. **Rows stored `UnderMaintenance` before this ADR** (e.g. loaded from an
    external facility-management system) read as out of service with reason
    `OTHER` and an unknown start (no `since`). They return to service the
-   same way.
+   same way. Such rows never published a taken fact;
+   [ADR 0053](./0053-announce-slots-stored-under-maintenance.md) records
+   their period and announces them once, at boot.
 4. **REST**: `POST /locations/{locationCode}/out-of-service-periods` with
    body `{reason, expectedBackAt?}`, and
    `POST /locations/{locationCode}/returns-to-service`. Both are transition

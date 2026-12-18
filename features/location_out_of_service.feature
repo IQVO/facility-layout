@@ -15,6 +15,9 @@
 #     expected-back-not-after-now)
 #   - apis/asyncapi.yaml LocationSlotTakenOutOfService,
 #     LocationSlotReturnedToService
+#   - docs/docs/adr/0053-announce-slots-stored-under-maintenance.md: a slot
+#     stored UnderMaintenance with no period gets reason OTHER since the
+#     announcement and one LocationSlotTakenOutOfService, once
 
 Feature: Taking a location out of service and returning it
   As a warehouse mapper
@@ -129,3 +132,17 @@ Feature: Taking a location out of service and returning it
     And the response field "status" is "Active"
     And the last "LocationSlotReturnedToService" domain event has the field "reason" equal to "OTHER"
     And the last "LocationSlotReturnedToService" domain event has no field "outOfServiceSince"
+
+  @bdd
+  Scenario: A slot stored under maintenance without a period is announced once
+    Given the LocationSlot "WH1-STOR-AMB-A07-01-01-A" is under maintenance
+    When the slots stored under maintenance without a period are announced
+    Then exactly 1 "LocationSlotTakenOutOfService" domain event is published
+    And the last "LocationSlotTakenOutOfService" domain event has the field "reason" equal to "OTHER"
+    And the last "LocationSlotTakenOutOfService" domain event has the field "locationCode" equal to "WH1-STOR-AMB-A07-01-01-A"
+    When a GET request is sent to "/locations/WH1-STOR-AMB-A07-01-01-A"
+    Then the response field "status" is "UnderMaintenance"
+    And the response field "outOfService.reason" is "OTHER"
+    And the response field "outOfService.since" is "2026-08-22T09:00:00Z"
+    When the slots stored under maintenance without a period are announced
+    Then exactly 1 "LocationSlotTakenOutOfService" domain event is published

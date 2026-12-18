@@ -6,6 +6,8 @@ import (
 	"net/http"
 
 	"github.com/cucumber/godog"
+
+	"github.com/claudioed/facility-layout/internal/application/usecases"
 )
 
 // registerOutOfServiceSteps adds the steps of location_out_of_service.feature
@@ -13,6 +15,16 @@ import (
 func (w *world) registerOutOfServiceSteps(sc *godog.ScenarioContext) {
 	sc.Step(`^the LocationSlot "([^"]*)" has been taken out of service for "([^"]*)"$`, w.theSlotHasBeenTakenOutOfService)
 	sc.Step(`^the response has the field "([^"]*)"$`, w.theResponseHasTheField)
+	sc.Step(`^the slots stored under maintenance without a period are announced$`, w.theLegacyOutOfServiceSlotsAreAnnounced)
+}
+
+// theLegacyOutOfServiceSlotsAreAnnounced runs one pass of the boot backfill
+// (ADR-0053), which has no HTTP surface, over the scenario's slots,
+// publisher and clock.
+func (w *world) theLegacyOutOfServiceSlotsAreAnnounced(ctx context.Context) error {
+	uc := &usecases.AnnounceLegacyOutOfServiceSlots{Slots: w.slots, Legacy: w.slots, Events: w.publisher, Clock: w.clock}
+	_, err := uc.Execute(ctx)
+	return err
 }
 
 // theSlotHasBeenTakenOutOfService takes a slot out of service through the

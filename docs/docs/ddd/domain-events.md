@@ -265,8 +265,10 @@ stop offering that location for new work.
 A slot (a storage location, a dock door) stopped taking work for a while
 ([ADR 0052](../adr/0052-location-out-of-service.md)). Its status moved
 `Active` -> `UnderMaintenance`. It is **not** a retirement:
-`LocationSlotDecommissioned` stays the one-way fact (ADR 0005). No consumer
-reads it yet.
+`LocationSlotDecommissioned` stays the one-way fact (ADR 0005). It is also
+written once, at boot, for every slot stored `UnderMaintenance` before periods
+were recorded, with reason `OTHER` and `since` = the announcement
+([ADR 0053](../adr/0053-announce-slots-stored-under-maintenance.md)).
 
 | Field | Type |
 |---|---|
@@ -391,7 +393,7 @@ site would need an additive `siteCode` (a contract change) for no benefit
 | `com.warehouse.wms.facility-layout.placementrule.PlacementRuleDefined` | `ruleId` | `ruleId` | `DefinePlacementRule` | own projector |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered` | `locationCode` | `locationCode` | `RegisterLocationSlot`, `ImportFacilityLayout` | `inventory-storage`, `warehouse-planning`, `inbound-receiving`, `slotting-optimization`, `pick-face-replenishment`, `task-interleaving`, `dock-scheduling`, `yard-management`, `outbound-shipping`, own projector |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned` | `locationCode` | `locationCode` | `DecommissionLocationSlot` | `inventory-storage`, `warehouse-planning`, `inbound-receiving`, `slotting-optimization`, `pick-face-replenishment`, `task-interleaving`, `dock-scheduling`, `yard-management`, own projector |
-| `com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService` | `locationCode` | `locationCode` | `TakeLocationOutOfService` | `inventory-storage` (facility cache: no new stock into the bin while it is out, its ADR 0060) |
+| `com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService` | `locationCode` | `locationCode` | `TakeLocationOutOfService`, `AnnounceLegacyOutOfServiceSlots` (ADR 0053) | `inventory-storage` (facility cache: no new stock into the bin while it is out, its ADR 0060) |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService` | `locationCode` | `locationCode` | `ReturnLocationToService` | `inventory-storage` (facility cache: ends the period, its ADR 0060) |
 | `com.warehouse.wms.facility-layout.locationslot.FacilityLayoutImported` | event `id` (batch outcome, no aggregate) | `layout-import` | `ImportFacilityLayout` | own projector |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared` | `locationCode` | `locationCode` | `DeclareLocationHandlingUnit` | `inventory-storage` |
@@ -420,6 +422,7 @@ Source: `internal/domain/shared/events.go`,
 | `RegisterLocationSlot` | `LocationSlotRegistered` |
 | `DecommissionLocationSlot` | `LocationSlotDecommissioned` |
 | `TakeLocationOutOfService` | `LocationSlotTakenOutOfService` |
+| `AnnounceLegacyOutOfServiceSlots` | `LocationSlotTakenOutOfService` (once per slot stored UnderMaintenance with no period, ADR 0053) |
 | `ReturnLocationToService` | `LocationSlotReturnedToService` |
 | `ImportFacilityLayout` | per row: `SiteRegistered` / `ZoneRegistered` / `AisleRegistered` for each parent it creates on first sight, `LocationSlotRegistered` for each successful slot, `LocationGeometryUpdated` when the row carries geometry; then exactly one `FacilityLayoutImported` for the whole call |
 | `SetLocationGeometry` | `LocationGeometryUpdated` |
