@@ -251,13 +251,19 @@ taken fact to the outbox in the same transaction. Nothing to configure.
 
 - Idempotent: an announced slot has a period and is never listed again, so a
   restart or a second replica writes nothing. Replicas race through the slot
-  version guard; a lost race is a skip, not an error.
-- A pass that failed or skipped a slot is retried 30 s later, at most 10
-  passes per start; then the next start retries.
-- Logs: `legacy out-of-service slots announced` (`announced`, `pass`) once it
-  is done (`announced=0` on every start after the first), `... pass left slots
-  behind; retrying` (warn), `... left slots behind; the next start retries`
-  (error, with the last `error`).
+  version guard; the loser reloads the slot, finds it announced and counts it
+  under `no_longer_qualifies`, as it does a slot returned or retired before
+  it got there. That is not work left behind: the normal first boot of
+  several replicas logs only the INFO line below, no WARN.
+- Work left behind is a failure, or a version conflict on a slot that still
+  qualifies after the reload (`conflicted`, another writer edited it). Such a
+  pass is retried 30 s later, at most 10 passes per start; then the next
+  start retries.
+- Logs: `legacy out-of-service slots announced` (`announced`,
+  `no_longer_qualifies`, `pass`) once it is done (`announced=0` on every start
+  after the first), `... pass left slots behind; retrying` (warn, with
+  `conflicted` and the `error`), `... left slots behind; the next start
+  retries` (error, with the last `error`).
 - What is still waiting: `SELECT code FROM location_slots WHERE status =
   'UnderMaintenance' AND out_of_service_reason IS NULL;` (served by the
   partial index `idx_location_slots_legacy_out_of_service`, migration 0017)

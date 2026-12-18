@@ -54,12 +54,19 @@ since the events carry no version, and dedupes by CloudEvents `id`.
 4. **Safe against concurrent writers.** The save is version-guarded (ADR 0025).
    A slot returned, retired or otherwise changed between the pass's read and
    its write answers `concurrent-modification`; that slot's unit of work rolls
-   back with its outbox row and it is skipped. Replicas booting together race
-   the same way, and exactly one announcement per slot survives.
+   back with its outbox row. Replicas booting together race the same way, and
+   exactly one announcement per slot survives. After a conflict the pass
+   reloads the slot: one that no longer qualifies (the winner announced it, or
+   it was returned or retired) counts as `NoLongerQualifies`, like a slot found
+   in that state on the first read; one that still qualifies counts as
+   `Conflicted`.
 5. **Retry, then stop.** The runner (`internal/adapters/inbound/backfill`)
-   repeats a pass that failed or skipped a slot, 30 s apart and at most 10
-   passes, then stops; what is still left is retried at the next start. It
-   never fails the service: it logs and lets `facility` keep serving.
+   repeats a pass that left work behind (a failure, or a `Conflicted` slot),
+   30 s apart and at most 10 passes, then stops; what is still left is retried
+   at the next start. Slots that no longer qualify are not work left behind,
+   so the normal first boot of several replicas logs one INFO line and no
+   WARN. It never fails the service: it logs and lets `facility` keep
+   serving.
 6. **Rejected alternatives.**
    - A SQL migration that fills the period. It can record the period, but it
      cannot write the outbox row: the CloudEvents envelope is built in Go

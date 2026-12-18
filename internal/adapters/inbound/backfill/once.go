@@ -26,8 +26,9 @@ type Announcer interface {
 	Execute(ctx context.Context) (usecases.LegacyOutOfServiceResult, error)
 }
 
-// Once runs an Announcer until a pass reports no failure and no skipped
-// slot, at most MaxPasses times, RetryEvery apart.
+// Once runs an Announcer until a pass leaves no work behind (no failure, no
+// slot that still qualifies after a version conflict), at most MaxPasses
+// times, RetryEvery apart.
 type Once struct {
 	Announcer  Announcer
 	RetryEvery time.Duration
@@ -57,17 +58,18 @@ func (o *Once) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		if err == nil && res.Skipped == 0 {
-			logger.Info("legacy out-of-service slots announced", "announced", res.Announced, "pass", pass)
+		if !res.LeftBehind(err) {
+			logger.Info("legacy out-of-service slots announced",
+				"announced", res.Announced, "no_longer_qualifies", res.NoLongerQualifies, "pass", pass)
 			return nil
 		}
 		if pass >= maxPasses {
 			logger.Error("legacy out-of-service announcement left slots behind; the next start retries",
-				"error", sanitizeErr(err), "announced", res.Announced, "skipped", res.Skipped, "passes", pass)
+				"error", sanitizeErr(err), "announced", res.Announced, "conflicted", res.Conflicted, "passes", pass)
 			return nil
 		}
 		logger.Warn("legacy out-of-service announcement pass left slots behind; retrying",
-			"error", sanitizeErr(err), "announced", res.Announced, "skipped", res.Skipped, "pass", pass)
+			"error", sanitizeErr(err), "announced", res.Announced, "conflicted", res.Conflicted, "pass", pass)
 		select {
 		case <-ctx.Done():
 			return nil

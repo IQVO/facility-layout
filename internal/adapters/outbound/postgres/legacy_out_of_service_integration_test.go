@@ -172,7 +172,7 @@ func TestAnnounceLegacyOutOfService_ManyReplicasPublishOncePerSlot(t *testing.T)
 	const replicas = 6
 	start := make(chan struct{})
 	var wg sync.WaitGroup
-	var announced atomic.Int64
+	var announced, leftBehind atomic.Int64
 	for i := 0; i < replicas; i++ {
 		wg.Add(1)
 		go func() {
@@ -182,12 +182,20 @@ func TestAnnounceLegacyOutOfService_ManyReplicasPublishOncePerSlot(t *testing.T)
 			if err != nil {
 				t.Errorf("replica pass: %v", err)
 			}
+			if res.LeftBehind(err) {
+				leftBehind.Add(1)
+			}
 			announced.Add(int64(res.Announced))
 		}()
 	}
 	close(start)
 	wg.Wait()
 
+	// No replica leaves work behind: a lost race reloads, finds the slot
+	// announced, and counts it as no longer qualifying (no WARN, no retry).
+	if n := leftBehind.Load(); n != 0 {
+		t.Fatalf("%d replicas left work behind on a normal first boot, want 0", n)
+	}
 	perCode := map[any]int{}
 	for _, row := range takenOutboxRows(t, f) {
 		perCode[row["locationCode"]]++
@@ -220,27 +228,34 @@ func TestAnnounceLegacyOutOfService_ASlotReturnedConcurrentlyIsNotAnnounced(t *t
 	if err := f.slots.Save(f.ctx, returned); err != nil {
 		t.Fatal(err)
 	}
+	loads := 0
 	uc := newLegacyAnnouncer(f.pool)
-	uc.Slots = staleSlots{SlotRepo: f.slots, stale: stale}
+	uc.Slots = staleSlots{SlotRepo: f.slots, stale: stale, loads: &loads}
 	uc.Legacy = fixedLegacy{code: mustCode(t, legacy)}
 
 	res, err := uc.Execute(context.Background())
-	if err != nil || res != (usecases.LegacyOutOfServiceResult{Skipped: 1}) || len(takenOutboxRows(t, f)) != 0 {
-		t.Fatalf("pass = %+v, %v, %d rows; want 1 skipped and no announcement", res, err, len(takenOutboxRows(t, f)))
+	if err != nil || res != (usecases.LegacyOutOfServiceResult{NoLongerQualifies: 1}) || len(takenOutboxRows(t, f)) != 0 || loads != 2 {
+		t.Fatalf("pass = %+v, %v, %d rows, %d loads; want 1 no longer qualifying after the reload and no announcement", res, err, len(takenOutboxRows(t, f)), loads)
 	}
 	if reloaded, _ := f.slots.FindByCode(f.ctx, mustCode(t, legacy)); reloaded.Status() != shared.Active {
 		t.Fatalf("the return was overwritten: status %s", reloaded.Status())
 	}
 }
 
-// staleSlots hands the pass the copy read before the concurrent return.
+// staleSlots hands the pass the copy read before the concurrent return on
+// its first load; the reload after the conflict reads the database.
 type staleSlots struct {
 	*postgres.SlotRepo
 	stale *slot.LocationSlot
+	loads *int
 }
 
-func (s staleSlots) FindByCode(context.Context, shared.LocationCode) (*slot.LocationSlot, error) {
-	return s.stale, nil
+func (s staleSlots) FindByCode(ctx context.Context, code shared.LocationCode) (*slot.LocationSlot, error) {
+	*s.loads++
+	if *s.loads == 1 {
+		return s.stale, nil
+	}
+	return s.SlotRepo.FindByCode(ctx, code)
 }
 
 // fixedLegacy lists one code once, as the pre-filter did before the return.

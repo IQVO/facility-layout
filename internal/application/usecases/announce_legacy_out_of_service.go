@@ -13,17 +13,6 @@ import (
 // returns; the pass keeps paging by code until a page comes back short.
 const legacyOutOfServiceBatch = 500
 
-// LegacyOutOfServiceResult reports what one announcement pass did.
-type LegacyOutOfServiceResult struct {
-	// Announced is the number of slots that got their period recorded and a
-	// LocationSlotTakenOutOfService written.
-	Announced int
-	// Skipped is the number of listed slots left alone: a concurrent writer
-	// changed the slot first (version guard), or the slot no longer
-	// qualified when loaded (returned, retired or already recorded).
-	Skipped int
-}
-
 // AnnounceLegacyOutOfServiceSlots is the one-shot backfill of ADR-0053. A
 // slot stored UnderMaintenance before out-of-service periods existed
 // (ADR-0052) has no period and never published
@@ -68,15 +57,11 @@ func (uc *AnnounceLegacyOutOfServiceSlots) Execute(ctx context.Context) (LegacyO
 			return res, errors.Join(errs...)
 		}
 		for _, code := range codes {
-			announced, err := uc.announce(ctx, code)
-			switch {
-			case errors.Is(err, ports.ErrConcurrentModification) || (err == nil && !announced):
-				res.Skipped++
-			case err != nil:
+			outcome, err := uc.announce(ctx, code)
+			if err != nil {
 				errs = append(errs, fmt.Errorf("announce legacy out-of-service slot %s: %w", code, err))
-			default:
-				res.Announced++
 			}
+			res.count(outcome)
 		}
 		if len(codes) < batch {
 			return res, errors.Join(errs...)
@@ -85,16 +70,19 @@ func (uc *AnnounceLegacyOutOfServiceSlots) Execute(ctx context.Context) (LegacyO
 	}
 }
 
-// announce records one slot's period and publishes the fact; false means
-// the slot was gone or no longer a legacy one when loaded.
-func (uc *AnnounceLegacyOutOfServiceSlots) announce(ctx context.Context, code shared.LocationCode) (bool, error) {
+// announce records one slot's period and publishes the fact in one unit of
+// work, and says what the candidate came to.
+func (uc *AnnounceLegacyOutOfServiceSlots) announce(ctx context.Context, code shared.LocationCode) (legacyOutcome, error) {
 	s, err := uc.Slots.FindByCode(ctx, code)
-	if err != nil || s == nil {
-		return false, err
+	if err != nil {
+		return legacyFailed, err
+	}
+	if s == nil {
+		return legacyNoLongerQualifies, nil
 	}
 	now := uc.Clock.Now()
 	if !s.RecordLegacyOutOfServicePeriod(now) {
-		return false, nil
+		return legacyNoLongerQualifies, nil
 	}
 	period, _ := s.OutOfService()
 	err = atomically(ctx, uc.UnitOfWork, func(ctx context.Context) error {
@@ -103,5 +91,11 @@ func (uc *AnnounceLegacyOutOfServiceSlots) announce(ctx context.Context, code sh
 		}
 		return uc.Events.Publish(ctx, shared.NewLocationSlotTakenOutOfService(now, s.Code(), period))
 	})
-	return err == nil, err
+	if errors.Is(err, ports.ErrConcurrentModification) {
+		return uc.afterConflict(ctx, code)
+	}
+	if err != nil {
+		return legacyFailed, err
+	}
+	return legacyAnnounced, nil
 }
