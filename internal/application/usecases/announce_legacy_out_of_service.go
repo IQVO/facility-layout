@@ -41,7 +41,8 @@ type AnnounceLegacyOutOfServiceSlots struct {
 }
 
 // Execute runs one pass over every candidate. A failure on one slot does
-// not stop the others; all failures are returned joined after the pass.
+// not stop the others; all failures are returned joined after the pass. A
+// cancelled ctx stops the pass at the next slot, with the context's error.
 func (uc *AnnounceLegacyOutOfServiceSlots) Execute(ctx context.Context) (LegacyOutOfServiceResult, error) {
 	var res LegacyOutOfServiceResult
 	var errs []error
@@ -57,6 +58,9 @@ func (uc *AnnounceLegacyOutOfServiceSlots) Execute(ctx context.Context) (LegacyO
 			return res, errors.Join(errs...)
 		}
 		for _, code := range codes {
+			if err := ctx.Err(); err != nil {
+				return res, errors.Join(append(errs, err)...)
+			}
 			outcome, err := uc.announce(ctx, code)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("announce legacy out-of-service slot %s: %w", code, err))
