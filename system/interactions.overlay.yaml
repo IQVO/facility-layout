@@ -424,6 +424,40 @@ interactions:
       criticality: best-effort
       onFailure: outbox-retry
 
+  # --- AnnounceLegacyOutOfServiceSlots / LocationSlotTakenOutOfService (ADR-0053)
+  - id: announce-legacy-out-of-service-slots-publish-location-slot-taken-out-of-service
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService }
+    business:
+      capability: facility.location-catalog
+      process: location-slot-out-of-service
+      useCase: AnnounceLegacyOutOfServiceSlots
+      triggers:
+        - { kind: schedule, ref: LegacyOutOfServiceAnnouncement, actor: system }
+      purpose: Announce once, at boot, every slot stored UnderMaintenance before out-of-service periods were recorded (reason OTHER, since the announcement) (ADR-0053).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: announce-legacy-out-of-service-slots-publish-location-slot-taken-out-of-service-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService }
+    business:
+      capability: facility.location-catalog
+      process: location-slot-out-of-service
+      useCase: AnnounceLegacyOutOfServiceSlots
+      triggers:
+        - { kind: schedule, ref: LegacyOutOfServiceAnnouncement, actor: system }
+      purpose: Analytics copy of LocationSlotTakenOutOfService for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
   # --- ReturnLocationToService / LocationSlotReturnedToService (ADR-0052)
   - id: return-location-to-service-publish-location-slot-returned-to-service
     technology: event.publish
