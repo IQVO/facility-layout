@@ -259,7 +259,7 @@ jobs:
   # ============================================================
   mutation-fast:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -268,13 +268,13 @@ jobs:
       - name: Install gremlins
         run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
       - name: Mutation testing (fast, blocking)
-        # Subset + workers + timeout-coefficient + efficacy/mutant-coverage
-        # thresholds all come from .gremlins.yaml, so this is the exact same
-        # command as `make mutation`. Measured ~60s over the whole domain layer
-        # (99 mutants) vs 30s for the richest single package (5 mutants), which
-        # is why the fast job can afford the full ./internal/domain scope
-        # rather than narrowing. See MUTATION.md for the comparison.
-        run: gremlins unleash ./internal/domain
+        # `make mutation` is the single list: gremlins on every domain package
+        # in MUTATION_FAST_PKGS (each stateful aggregate - aisle, site, slot,
+        # zone - plus every class-B package that passes on its own), then the
+        # whole ./internal/domain layer. Workers, timeout-coefficient and the
+        # efficacy/mutant-coverage thresholds come from .gremlins.yaml. About
+        # 6 minutes locally; see MUTATION.md for the per-package numbers.
+        run: make mutation
 
   # ============================================================
   # CLASSIFICATION: SECURITY SCANNER (dependency / stdlib CVEs)

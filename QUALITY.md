@@ -111,7 +111,7 @@ go test ./internal/architecture/... -v
 | `api-lint` | Spectral against `apis/openapi.yaml`, `--fail-severity=warn` |
 | `helm-lint` | `ct lint --charts charts/facility-layout` |
 | `arch-test` | arch-go hexagonal dependency rules |
-| `mutation-fast` | gremlins over `./internal/domain`, thresholds from `.gremlins.yaml` |
+| `mutation-fast` | `make mutation`: gremlins per domain package (`MUTATION_FAST_PKGS`), then `./internal/domain`; thresholds from `.gremlins.yaml` |
 | `vuln` | `govulncheck ./...` over dependencies + the Go stdlib |
 
 Non-blocking: `mutation` (schedule / manual dispatch only).

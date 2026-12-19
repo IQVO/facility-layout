@@ -9,6 +9,12 @@ GOLANGCI_LINT_VERSION := v2.13.1
 GREMLINS_VERSION      := v0.6.0
 COVERAGE_THRESHOLD    := 90
 COVERPKG              := ./internal/domain/...,./internal/application/...
+# The per-PR mutation loop, kept in sync with the `mutation-fast` CI job (which runs `make mutation`).
+# Every domain package that passes .gremlins.yaml's thresholds on its own is mutated separately, so a weak
+# package cannot hide behind a strong one; the stateful aggregates (aisle, site, slot, zone) are measured by
+# their model-based tests. travel (class B, Dijkstra tie-break survivors, MUTATION.md) is only in the final
+# whole-layer run, which keeps the historical aggregate gate.
+MUTATION_FAST_PKGS    := ./internal/domain/aisle ./internal/domain/placement ./internal/domain/shared ./internal/domain/site ./internal/domain/slot ./internal/domain/structure ./internal/domain/zone
 
 .DEFAULT_GOAL := help
 .PHONY: help build vet fmt fmt-check lint test coverage integration bdd contract arch-test mutation vuln check check-all
@@ -32,7 +38,7 @@ help: ## Print the available targets
 	@echo "                needs st: pip install"
 	@echo "                'schemathesis==4.28.0')"
 	@echo "  arch-test     go test ./internal/architecture/... -v (arch-go fitness tests)"
-	@echo "  mutation      gremlins unleash ./internal/domain (same subset/threshold as CI mutation-fast)"
+	@echo "  mutation      gremlins per domain package, then ./internal/domain (same as CI mutation-fast)"
 	@echo "  vuln          govulncheck ./... (supply-chain sensor)"
 	@echo "  prop           property tests (rapid) at 1000 checks per property"
 	@echo "  fuzz-smoke     every Fuzz* target for $(FUZZTIME) each (CI prop-fuzz job; not in check)"
@@ -101,13 +107,17 @@ contract: ## scripts/contract-test.sh (Schemathesis property-based contract test
 arch-test: ## arch-go hexagonal fitness tests
 	go test ./internal/architecture/... -v
 
-mutation: ## gremlins on the domain layer, honouring .gremlins.yaml (same as the CI mutation-fast job)
+mutation: ## gremlins per domain package, then the whole layer, honouring .gremlins.yaml (the CI mutation-fast job)
 	@if ! command -v gremlins >/dev/null 2>&1; then \
 		echo "gremlins is not installed."; \
 		echo "install the version CI pins with:"; \
 		echo "  go install github.com/go-gremlins/gremlins/cmd/gremlins@$(GREMLINS_VERSION)"; \
 		exit 1; \
 	fi
+	@for p in $(MUTATION_FAST_PKGS); do \
+		echo "== gremlins unleash $$p"; \
+		gremlins unleash "$$p" || exit 1; \
+	done
 	gremlins unleash ./internal/domain
 
 vuln: ## govulncheck ./...

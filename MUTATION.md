@@ -9,6 +9,45 @@ that is **KILLED** was caught by a test, a mutant that **LIVED** slipped past.
 Scope: `internal/domain/...` only. That is where the invariants live and
 where a silent behavioural change is most expensive.
 
+## Per-package mutation on every PR (model-based wave)
+
+`mutation-fast` now runs `make mutation`: gremlins on each package in the Makefile's `MUTATION_FAST_PKGS`
+(every stateful aggregate - aisle, site, slot, zone - plus every class-B package that clears the thresholds on its
+own), then the whole `./internal/domain` layer as before. A per-package run means a weak package can no longer
+hide behind a strong one in the aggregate score. Thresholds are unchanged (efficacy 89, mutant coverage 95, plain
+numbers). Measured locally with gremlins v0.6.0, `.gremlins.yaml`, a private `GOCACHE` and `go clean -testcache`
+first; "before" is origin/develop, "after" this branch:
+
+| Package | Class | Before: killed / lived / not covered, efficacy, coverage | After | In the PR loop |
+|---|---|---|---|---|
+| `aisle` | A | 23 / 2 / 0, 92.00%, 100% | 25 / 0 / 0, 100.00%, 100% | yes |
+| `site` | A | 25 / 4 / 0, **86.21%** (below 89), 100% | 28 / 1 / 0, 96.55%, 100% | yes |
+| `slot` | A | 36 / 1 / 4, 97.30%, **90.24%** (below 95) | 40 / 1 / 0, 97.56%, 100% | yes |
+| `zone` | A | 25 / 2 / 0, 92.59%, 100% | 27 / 0 / 0, 100.00%, 100% | yes |
+| `placement` | B | 29 / 0 / 0, 100%, 100% | 29 / 0 / 0, 100%, 100% | yes |
+| `shared` | B/D | 118 / 3 / 5, 97.52%, 96.03% | 119 / 2 / 5, 98.35%, 96.03% | yes |
+| `structure` | B | 5 / 0 / 0, 100%, 100% | 5 / 0 / 0, 100%, 100% | yes |
+| `travel` | B | 26 / 5 / 0, **83.87%** (below 89), 100% | 25 / 5 / 0 (+1 timed out), 83.33%, 100% | no: whole-layer run only |
+| `./internal/domain` (whole layer) | - | 288 / 16 / 9, 94.74%, 97.12% | 299 / 9 / 5, 97.08%, 98.40% | yes (last step) |
+
+What killed the former survivors: the model tests compare every observable with literals (the slot's
+`Functional().String()`, which was NOT COVERED, and its identity fields), and the constructor properties draw the
+ends of `[A-Z0-9]` and their ASCII neighbours, which kills the `>=`/`<=` boundary mutants in the site, zone and aisle
+code validators that the older triage below accepted as noise. `TestOutOfServiceCopyProp` kills
+`shared/out_of_service.go:67` (Copy's nil check).
+
+Survivors left after this wave (all equivalent):
+
+- `site/role.go:91:39` ARITHMETIC_BASE: `make([]Role, 0, len(roleTable)+1)` is a capacity hint; `-1` only makes
+  `append` grow the slice once. Equivalent.
+- `slot/functional.go:156:54` CONDITIONALS_BOUNDARY: the `sort.Slice` less-func over activities that were just
+  de-duplicated; `<` and `<=` order unique keys identically. Equivalent.
+- `shared/geometry.go:181/183` and the NOT COVERED `geometry.go:177` (degenerate segment, unreachable): see the
+  triage below, unchanged.
+- `travel`: the five Dijkstra/heap tie-break boundaries triaged below (`graph.go:150/223/245/262`) plus a mutant that
+  timed out. At 83% the package cannot clear the 89 gate on its own without pinning an unspecified tie-break order,
+  so it stays out of the per-package loop and is measured only inside the whole-layer run (as before this wave).
+
 ## Posture: a blocking fast run, plus a deep scheduled run
 
 A sensor that never fires tells you nothing, so the mutation score is now a
@@ -16,7 +55,8 @@ gate — set at the level the suite already meets, exactly like the 90% coverage
 gate.
 
 - **`mutation-fast`** (`.github/workflows/ci.yml`) runs on every push and PR
-  and blocks `docker-publish`. It runs `gremlins unleash ./internal/domain`
+  and blocks `docker-publish`. It runs `make mutation` (gremlins per package
+  in `MUTATION_FAST_PKGS`, then `./internal/domain`; see the section above)
   with the workers, timeout coefficient and thresholds from `.gremlins.yaml`
   (efficacy >= 89%, mutator coverage >= 95%).
 - **`mutation`** stays gated to `workflow_dispatch` and the weekly schedule
@@ -49,7 +89,7 @@ threshold against a subset that hides the survivors, which is precisely the
 go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
 
 # what mutation-fast runs (config comes from .gremlins.yaml)
-make mutation           # == gremlins unleash ./internal/domain
+make mutation           # gremlins per package in MUTATION_FAST_PKGS, then ./internal/domain
 
 # what the scheduled mutation job runs
 gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30
