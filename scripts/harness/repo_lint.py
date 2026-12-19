@@ -52,6 +52,27 @@ Checks
                       CLAUDE.md.template (the guide scripts/new-service.sh renders into every scaffold).
                       (incident: new-service.sh only TOLD a human to write the guide; 14 scaffolded services never got
                       a CLAUDE.md/AGENTS.md, and INCIDENTS.md, never template-managed, drifted into 8 variants)
+  R13 workflow-pins   every `uses:` is pinned to a 40-hex commit (a tag, a branch, `latest` or no ref is a finding),
+                      and no `run:` step installs an unversioned tool: `npm install -g <pkg>` / `npx <pkg>` without a
+                      version (a bare `npx <pkg>` that the repository's own package.json / package-lock.json provides
+                      is a local binary, not an install), `go install|run <module>@latest|<branch>`, `pip install`
+                      without `--require-hashes` / `-r`. In this template repository `*.template` workflows count too.
+                      (incident 2026-12-02: 39 services ran CI on tag-pinned actions, an unversioned Spectral install and
+                      govulncheck@latest, all rendered from this template; nothing failed a repo for it)
+
+  R14 pbt-fuzz        (always on; `--require-pbt` is a no-op) a Go service (go.mod + internal/domain) has at least one native `Fuzz*`
+                      test and at least one pgregory.net/rapid property test (`rapid.Check` / `rapid.MakeCheck` /
+                      `rapid.T.Repeat`) in its *_test.go files. A vitest app needs fast-check + @fast-check/vitest and a `*.prop.test.ts(x)`;
+                      a Python project with tests/ needs tests/test_properties.py using Hypothesis. Every one of them
+                      also needs a `prop-fuzz` job in ci.yml and `.github/workflows/fuzz-nightly.yml`. The template
+                      repo itself is exempt.
+                      (gap 2026-12: ~46 Go services had no property-based or fuzz test at all; only the GS1 scan
+                      parser had one. Schemathesis covers the REST contract, not the domain, projectors or decoders)
+
+  R15 ci-gate         (opt-in: only a workflow that defines a `ci-gate` job) the gate `needs` every job that is not a
+                      publish job (an `if:` naming refs/heads/main), and every publish job waits for it, directly or
+                      through another publish job. A new sensor left out of the gate would be red while the image
+                      still publishes.
 
 Usage: repo_lint.py [--root .] [--stale-owners claudioed,other]   exit 0 clean, 1 findings.
 Suppress one line with the text `repo-lint: ignore` on it (use sparingly, say why).
@@ -90,6 +111,12 @@ def workflows(root):
         if p.endswith((".yml", ".yaml")):
             out.append(p)
     return out
+
+
+def workflow_sources(root):
+    """Every file that defines CI: the real workflows and, in the template repository, the `*.y*ml.template` they
+    are rendered from (ci.yml.template IS the CI every new service gets; R11 and R13 read it, so it cannot rot)."""
+    return workflows(root) + sorted(glob.glob(os.path.join(root, ".github", "workflows", "*.y*ml.template")))
 
 
 # ---- minimal, indentation-based workflow reader (no PyYAML) -------------------------------------------
@@ -140,16 +167,38 @@ SCRIPT_RX = re.compile(
     r"""(?:^|[\s;&|(`"'])(?:(?:python3?|bash|sh)\s+|\./)((?:scripts|tools|hack|ci|\.github/scripts)/[A-Za-z0-9_./-]+\.(?:py|sh|js|mjs))""")
 
 
+def checkout_paths(buf):
+    """-> ({paths THIS repo is checked out to}, {paths OTHER repos are checked out to}) in one job."""
+    self_paths, ext_paths = set(), set()
+    for _, blk in steps_of(buf):
+        body = "\n".join(blk)
+        if "uses: actions/checkout" in body:
+            p = re.search(r"^\s+path:\s*(\S+)", body, re.M)
+            has_repo = re.search(r"^\s+repository:\s*\S+", body, re.M)
+            if p:
+                (ext_paths if has_repo else self_paths).add(p.group(1).strip("\"'"))
+    return self_paths, ext_paths
+
+
+def job_wd(buf):
+    jm = re.search(r"^    defaults:\s*\n(?:\s+.*\n)*?\s+working-directory:\s*(\S+)", "\n".join(buf) + "\n", re.M)
+    return jm.group(1).strip("\"'") if jm else ""
+
+
+def step_wd(blk, jwd):
+    """The step's own `working-directory`, else the job's `defaults.run.working-directory` ('' = workspace root)."""
+    sm = re.search(r"^\s+working-directory:\s*(\S+)", "\n".join(blk), re.M)
+    return (sm.group(1) if sm else jwd).strip("\"'") if (sm or jwd) else ""
+
+
 def check_scripts(root, rp, jid, first, buf, self_paths, ext_paths):
     """R7: repo scripts invoked from `run:` steps must resolve from the directory the step runs in."""
-    jm = re.search(r"^    defaults:\s*\n(?:\s+.*\n)*?\s+working-directory:\s*(\S+)", "\n".join(buf) + "\n", re.M)
-    job_wd = jm.group(1).strip("\"'") if jm else ""
+    jwd = job_wd(buf)
     for off, blk in steps_of(buf):
         body = "\n".join(blk)
         if "repo-lint: ignore" in body:
             continue
-        sm = re.search(r"^\s+working-directory:\s*(\S+)", body, re.M)
-        wd = (sm.group(1) if sm else job_wd).strip("\"'") if (sm or job_wd) else ""
+        wd = step_wd(blk, jwd)
         if "${{" in wd or (wd.split("/", 1)[0] in ext_paths and wd):
             continue  # an expression or another repo's checkout: cannot judge statically
         for i, line in enumerate(blk):
@@ -185,14 +234,7 @@ def check_workflow(root, path):
     rp = rel(root, path)
     for jid, (first, buf) in jobs.items():
         # checkouts of THIS repo into a sub-path make `<path>/...` valid prefixes; other repos are external
-        self_paths, ext_paths = set(), set()
-        for _, blk in steps_of(buf):
-            body = "\n".join(blk)
-            if "uses: actions/checkout" in body:
-                p = re.search(r"^\s+path:\s*(\S+)", body, re.M)
-                has_repo = re.search(r"^\s+repository:\s*\S+", body, re.M)
-                if p:
-                    (ext_paths if has_repo else self_paths).add(p.group(1).strip("\"'"))
+        self_paths, ext_paths = checkout_paths(buf)
         for off, l in enumerate(buf):
             if "repo-lint: ignore" in l:
                 continue
@@ -588,10 +630,8 @@ COVERPKG_RX = re.compile(r"(?:^|\s)-coverpkg[=\s]")
 
 
 def coverage_workflows(root):
-    """Workflows that define a service's CI. In the template repository ci.yml.template IS the service CI."""
-    out = workflows(root)
-    out += sorted(glob.glob(os.path.join(root, ".github", "workflows", "*.y*ml.template")))
-    return out
+    """Workflows that define a service's CI (the real ones and, in the template repository, ci.yml.template)."""
+    return workflow_sources(root)
 
 
 def makefile_line(root, target):
@@ -713,9 +753,397 @@ def check_harness_files(root):
             "add the line `harness-template: v4` to CLAUDE.md.template")
 
 
+# ---- R13: every CI dependency is pinned (actions by commit SHA, tools by version or hash) --------------
+SHA_PIN_RX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*(?:/[^\s@]+)?@[0-9a-fA-F]{40}$")
+NPM_GLOBAL_RX = re.compile(r"\bnpm\s+(?:install|i)\b([^;&|]*)")
+NPX_RX = re.compile(r"\bnpx\s+([^;&|]+)")
+GO_TOOL_RX = re.compile(r"\bgo\s+(?:install|run)\s+(\S+)")
+PIP_RX = re.compile(r"\bpip3?\s+install\b")
+HASH_PIP_RX = re.compile(r"(?:^|\s)(?:--require-hashes|--hash|-r|--requirement)(?![A-Za-z])")
+GO_VERSION_RX = re.compile(r"v\d+\.\d+")
+NPM_VALUE_FLAGS = ("--prefix", "--registry", "--cache", "-C")   # npm flags whose argument is not a package
+UNPINDED_VERSIONS = ("latest", "*", "x", "next")
+WHY_ACTIONS = ("a tag or a branch is a moving pointer: whoever can push to the action's repository can point it at "
+               "any commit, and every workflow that names it runs that code on its next run with the job's token "
+               "(CVE-2025-30066, March 2025: the tj-actions/changed-files tags were moved to a commit that printed "
+               "the runner's secrets into the log; only SHA-pinned workflows were untouched)")
+WHY_TOOLS = ("the registry serves whatever `latest` points to at run time, so a hijacked or compromised publish runs "
+             "in CI with the workflow's token, and nothing in the repository records what ran (no lockfile, no hash, "
+             "nothing to review)")
+_LOCAL_NPM = {}
+
+
+def run_code(lines):
+    """-> [(line_no, shell)] for the shell of every `run:` step in `lines`: an inline value, or the lines of its
+    block scalar with backslash continuations joined into one logical line. YAML keys and comment lines never count
+    as shell (a comment that merely mentions `npm install -g x` is not an install), and a block whose `run:` line
+    carries `repo-lint: ignore` is skipped as a whole."""
+    out, key_col, ignored, acc = [], None, False, []
+
+    def flush():
+        if acc:
+            out.append((acc[0][0], " ".join(part for _, part in acc)))
+            del acc[:]
+
+    for i, l in enumerate(lines, 1):
+        s = l.strip()
+        m = re.match(r"^(\s*)(- )?run:\s*(.*)$", l)
+        if m:
+            flush()
+            inline = m.group(3).strip()
+            if re.fullmatch(r"[|>][-+]?(?:\s+#.*)?", inline):   # the shell is the indented block below
+                key_col = len(m.group(1)) + len(m.group(2) or "")
+                ignored = "repo-lint: ignore" in l
+            elif inline and not inline.startswith("#"):          # a `defaults.run:` mapping key has no value
+                key_col, ignored = None, False
+                acc.append((i, re.sub(r"\s#.*$", "", inline)))
+                flush()
+            continue
+        if not s:
+            continue   # a blank line does not end a block scalar
+        if key_col is None or len(l) - len(l.lstrip()) <= key_col:
+            flush()
+            key_col = None
+            continue
+        if ignored or s.startswith("#"):
+            continue
+        cont = s.endswith("\\")
+        acc.append((i, s[:-1].rstrip() if cont else re.sub(r"\s#.*$", "", s)))
+        if not cont:
+            flush()
+    flush()
+    return out
+
+
+def npm_split(spec):
+    """-> (package, version or ''): '@scope/name@1.2.3' -> ('@scope/name', '1.2.3'), 'pkg' -> ('pkg', '')."""
+    if spec.startswith("@"):
+        scope, _, rest = spec.partition("/")
+        name, _, ver = rest.partition("@")
+        return f"{scope}/{name}", ver
+    name, _, ver = spec.partition("@")
+    return name, ver
+
+
+def npm_specs(tokens):
+    """The package arguments of an npm command: flags, and the value of the flags that take one, are not packages."""
+    specs, takes_value = [], False
+    for t in tokens:
+        if takes_value:
+            takes_value = False
+        elif t in NPM_VALUE_FLAGS:
+            takes_value = True
+        elif not t.startswith("-") and "${{" not in t and not t.startswith(("/", ".", "file:")):
+            specs.append(t)
+    return specs
+
+
+def npx_specs(tokens):
+    """The packages an npx command would fetch: the `--package=<x>` / `-p <x>` values, else the first non-flag
+    argument (the command IS the package); everything after it is that command's own arguments."""
+    specs, takes_value = [], False
+    for t in tokens:
+        if takes_value:
+            specs.append(t)
+            takes_value = False
+        elif t == "--":
+            break
+        elif t.startswith("--package="):
+            specs.append(t[len("--package="):])
+        elif t.startswith("-p="):
+            specs.append(t[3:])
+        elif t in ("--package", "-p"):
+            takes_value = True
+        elif not t.startswith("-"):
+            if not specs:
+                specs.append(t)
+            break
+    return specs
+
+
+def local_npm_packages(root):
+    """Package names and binary names this repository's own manifests and lockfiles provide (a lockfile entry's
+    `bin`: `typescript` provides `tsc`): a bare `npx <pkg>` for one of them runs the locked local binary instead of
+    fetching the package."""
+    if root not in _LOCAL_NPM:
+        names = set()
+        for dp, dns, fns in os.walk(root):
+            dns[:] = [d for d in dns if d not in ("node_modules", ".git")]
+            for fn in fns:
+                if fn not in ("package.json", "package-lock.json"):
+                    continue
+                try:
+                    data = json.loads(read(os.path.join(dp, fn)))
+                except ValueError:
+                    continue
+                if not isinstance(data, dict):
+                    continue
+                if fn == "package.json":
+                    for sect in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+                        names |= set(data.get(sect) or {})
+                    continue
+                locked = data.get("packages")
+                if not isinstance(locked, dict):   # lockfile v1: a name -> entry mapping
+                    names |= set(data.get("dependencies") or {})
+                    continue
+                for key, meta in locked.items():
+                    names.add(key.rsplit("node_modules/", 1)[-1])
+                    bins = meta.get("bin") if isinstance(meta, dict) else None
+                    names |= set(bins) if isinstance(bins, dict) else ({bins} if isinstance(bins, str) else set())
+        _LOCAL_NPM[root] = names
+    return _LOCAL_NPM[root]
+
+
+def wd_in_repo(root, blk, jwd, self_paths, ext_paths):
+    """-> the step's working-directory inside this repository ('' = root), or None when it cannot be judged
+    statically: an expression, another repository's checkout, or a directory this repository does not have (a
+    frontend created after the scaffold), so whether `npx <pkg>` would find a local binary is unknowable."""
+    wd = step_wd(blk, jwd)
+    if not wd:
+        return ""
+    if "${{" in wd or "*" in wd:
+        return None
+    seg = wd.split("/", 1)[0]
+    if seg in ext_paths:
+        return None
+    local = wd.split("/", 1)[1] if (seg in self_paths and "/" in wd) else ("" if seg in self_paths else wd)
+    return local if os.path.isdir(os.path.join(root, local)) else None
+
+
+def check_shell(root, rp, lineno, shell, judge_local):
+    """The `run:` half of R13: no unversioned package-manager install. judge_local: whether a bare `npx <pkg>` can
+    be checked against the repository's own manifests (the step runs where the repository is checked out)."""
+    if "repo-lint: ignore" in shell:
+        return
+    for m in NPM_GLOBAL_RX.finditer(shell):
+        toks = m.group(1).split()
+        if "-g" not in toks and "--global" not in toks:
+            continue
+        for spec in npm_specs(toks):
+            name, ver = npm_split(spec)
+            if not ver or ver in UNPINDED_VERSIONS:
+                err("R13", rp, lineno, f"`npm install -g {spec}` installs `{name}` without a version", WHY_TOOLS,
+                    "install it from a committed lockfile instead (an exact devDependency in `apis/tooling/package.json` "
+                    "and `npm ci --prefix apis/tooling`, the `api-lint` job shape), or name the exact version: "
+                    f"`npm install -g {name}@<version>`")
+    for m in NPX_RX.finditer(shell):
+        for spec in npx_specs(m.group(1).split()):
+            name, ver = npm_split(spec)
+            if ver and ver not in UNPINDED_VERSIONS:
+                continue
+            if not ver and (not judge_local or name in local_npm_packages(root)):
+                continue   # a local binary the repository's own lockfile provides: npx installs nothing
+            what = (f"`npx {name}` without a version: `{name}` is in no package.json or package-lock.json of this "
+                    f"repository, so npx fetches whatever the registry serves" if not ver else
+                    f"`npx {name}@{ver}` runs `{name}` without a fixed version")
+            err("R13", rp, lineno, what, WHY_TOOLS,
+                f"name the exact version (`npx {name}@<version>`), or make sure the package that provides `{name}` is "
+                "declared in the nearest package.json and locked in its package-lock.json (`npm ci` installs it), so "
+                "npx runs the local binary")
+    for m in GO_TOOL_RX.finditer(shell):
+        mod = m.group(1)
+        name, _, ref = mod.partition("@")
+        if "${{" in mod or not ref:
+            continue   # a package path of this module: pinned by go.mod / go.sum
+        if not GO_VERSION_RX.match(ref):
+            err("R13", rp, lineno, f"`{m.group(0).strip()}` installs `{name}` at `{ref}`, not a release", WHY_TOOLS,
+                f"pin the release: `go install {name}@v<major.minor.patch>` (the current release; nothing bumps a "
+                "`run:` line automatically, so raise it with the release notes)")
+    if PIP_RX.search(shell) and not HASH_PIP_RX.search(shell):
+        err("R13", rp, lineno, "`pip install` without hashes or a requirements file", WHY_TOOLS,
+            "install hash-pinned: `pip install --require-hashes -r .github/requirements/<name>.txt` with a `--hash=` "
+            "on every line (the `chart-tests` job), so a tampered wheel or a swapped release cannot be installed")
+
+
+def check_pins(root, path):
+    """R13: every `uses:` is a 40-hex commit pin, and no `run:` step installs an unversioned tool."""
+    text = read(path)
+    rp = rel(root, path)
+    lines = text.splitlines()
+    for i, l in enumerate(lines, 1):
+        if l.lstrip().startswith("#") or "repo-lint: ignore" in l:
+            continue
+        m = re.match(r"^\s*(?:- )?uses:\s*(.+)$", l)
+        if not m:
+            continue
+        ref = re.sub(r"\s+#.*$", "", m.group(1)).strip("\"'")
+        if ref.startswith((".", "docker://")) or "${{" in ref or SHA_PIN_RX.match(ref):
+            continue   # a local action, a container image, an expression, or a commit pin
+        name, _, ver = ref.partition("@")
+        err("R13", rp, i,
+            f"`{ref}` has no ref" if not ver else
+            f"`{name}` is pinned to `{ver}` (a tag or a branch), not to a 40-hex commit",
+            WHY_ACTIONS,
+            f"pin the commit the tag resolves to today: `{name}@<40 hex> # {ver or 'vX'}` (the trailing comment keeps "
+            "the version readable; copy the line from a sibling repo's workflow that is already pinned)")
+    jobs = split_jobs(text)
+    steps = []
+    if jobs:
+        for first, buf in jobs.values():
+            self_paths, ext_paths = checkout_paths(buf)
+            jwd = job_wd(buf)
+            for off, blk in steps_of(buf):
+                steps.append((first + off, blk, wd_in_repo(root, blk, jwd, self_paths, ext_paths)))
+    else:   # a layout the indentation reader does not know: judge the whole file from the workspace root
+        steps.append((1, lines, ""))
+    for first, blk, wd in steps:
+        for n, shell in run_code(blk):
+            check_shell(root, rp, first + n - 1, shell, wd is not None)
+
+
+# ---- R14: property-based and fuzz tests exist (opt-in) ------------------------------------------------
+FUZZ_RX = re.compile(r"^func\s+Fuzz[A-Za-z0-9_]*\s*\(\s*\w+\s+\*testing\.F\s*\)", re.M)
+RAPID_RX = re.compile(r"\brapid\.(?:Check|MakeCheck)\s*\(|\.Repeat\s*\(\s*map\[string\]func\(\*rapid\.T\)")
+
+
+
+def _job_needs(buf):
+    """The `needs:` of one job body (inline list, single name or block list)."""
+    for i, l in enumerate(buf):
+        m = re.match(r"^    needs:\s*(.*)$", l)
+        if not m:
+            continue
+        inline = m.group(1).strip()
+        if inline.startswith("["):
+            return [n.strip().strip("\"'") for n in inline.strip("[]").split(",") if n.strip()]
+        if inline:
+            return [inline.strip("\"'")]
+        names = []
+        for l2 in buf[i + 1:]:
+            mm = re.match(r"^      - (\S+)", l2)
+            if not mm:
+                break
+            names.append(mm.group(1).strip("\"'"))
+        return names
+    return []
+
+
+def check_ci_gate(root, path):
+    """R15: a workflow that defines `ci-gate` keeps it honest. The gate must `needs` every job that is not a
+    publish job (an `if:` naming refs/heads/main), and every publish job must sit behind it, directly or through
+    another publish job. Opt-in: a workflow without a `ci-gate` job is not checked."""
+    jobs = split_jobs(read(path))
+    if "ci-gate" not in jobs:
+        return
+    rp = rel(root, path)
+    publish = {j for j, (_, buf) in jobs.items() if any(re.match(r"^    if:.*refs/heads/main", l) for l in buf)}
+    gate_first, gate_buf = jobs["ci-gate"]
+    gate_needs = set(_job_needs(gate_buf))
+    missing = sorted(j for j in jobs if j != "ci-gate" and j not in publish and j not in gate_needs)
+    if missing:
+        err("R15", rp, gate_first, f"`ci-gate` does not need {', '.join('`' + j + '`' for j in missing)}",
+            "a job outside the gate can be red while the publish jobs (which wait on the gate alone) still run, "
+            "and the gate is the one check a protected branch requires",
+            f"add {', '.join(missing)} to the `needs:` of `ci-gate`, or give the job an `if:` on refs/heads/main "
+            "when it is a publish step")
+    for j in sorted(publish):
+        first, buf = jobs[j]
+        if not ({"ci-gate"} | (publish - {j})) & set(_job_needs(buf)):
+            err("R15", rp, first, f"publish job `{j}` does not wait for `ci-gate`",
+                "it would publish an image while a sensor is red",
+                f"`needs: [ci-gate]` on `{j}` (or on the publish job it follows)")
+
+
+def go_test_files(root):
+    for dp, dns, fns in os.walk(root):
+        dns[:] = [d for d in dns if d not in (".git", "node_modules", "vendor", ".claude", "web")]
+        for fn in fns:
+            if fn.endswith("_test.go"):
+                yield os.path.join(dp, fn)
+
+
+def _has_file(root, rel):
+    return os.path.isfile(os.path.join(root, rel))
+
+
+def _pbt_ci_wiring(root, how):
+    """R14: the CI job that RUNS the property/fuzz tests and the nightly that runs them deeper must exist."""
+    ci = os.path.join(root, ".github", "workflows", "ci.yml")
+    if os.path.isfile(ci) and not re.search(r"^  prop-fuzz:\s*$", read(ci), re.M):
+        err("R14", ".github/workflows/ci.yml", 0, "ci.yml has no `prop-fuzz` job",
+            "property and fuzz tests that only run inside the generic test job are skipped the day someone narrows "
+            "that job; a dedicated job runs them at depth and is the step a reviewer can see",
+            f"add the `prop-fuzz` job ({how}) from the fleet rule .claude/rules/fleet/property-and-fuzz-testing.md")
+    if not _has_file(root, ".github/workflows/fuzz-nightly.yml"):
+        err("R14", ".github/workflows/fuzz-nightly.yml", 0, "no `fuzz-nightly.yml` workflow",
+            "a 10-second smoke finds shallow crashes only; the deep run is the nightly, and a red nightly opens the "
+            "`harness:red` issue instead of blocking a PR",
+            "add .github/workflows/fuzz-nightly.yml (daily cron + workflow_dispatch) as in the fleet rule")
+
+
+def _node_service(root):
+    pj = os.path.join(root, "package.json")
+    if not os.path.isfile(pj) or os.path.isfile(os.path.join(root, "go.mod")):
+        return False
+    try:
+        d = json.loads(read(pj))
+    except ValueError:
+        return False
+    return "vitest" in {**d.get("dependencies", {}), **d.get("devDependencies", {})}
+
+
+def _py_service(root):
+    if os.path.isfile(os.path.join(root, "go.mod")) or os.path.isfile(os.path.join(root, "package.json")):
+        return False
+    tests = os.path.join(root, "tests")
+    return os.path.isdir(tests) and any(f.startswith("test_") and f.endswith(".py") for f in os.listdir(tests))
+
+
+def check_pbt_fuzz(root):
+    """R14: every service carries property-based and fuzz tests, a `prop-fuzz` CI job and a nightly.
+    Go: >= 1 Fuzz* and >= 1 rapid test. Node (vitest): fast-check + a *.prop.test.ts(x). Python: Hypothesis."""
+    if is_template_repo(root):
+        return
+    if os.path.isfile(os.path.join(root, "go.mod")) and os.path.isdir(os.path.join(root, "internal", "domain")):
+        fuzz = prop = False
+        for f in go_test_files(root):
+            text = read(f)
+            fuzz = fuzz or bool(FUZZ_RX.search(text))
+            prop = prop or bool(RAPID_RX.search(text))
+            if fuzz and prop:
+                break
+        if not fuzz:
+            err("R14", "go.mod", 0, "the service has no native fuzz test (`func FuzzXxx(f *testing.F)` in a _test.go file)",
+                "request DTOs, CloudEvents envelopes and MCP/A2A arguments are decoded from untrusted bytes; with no fuzz "
+                "target nothing proves a malformed input cannot panic a handler or a consumer",
+                "add `*_fuzz_test.go` targets with a committed seed corpus (see .claude/rules/fleet/property-and-fuzz-testing.md); "
+                "`make fuzz-smoke` runs them")
+        if not prop:
+            err("R14", "go.mod", 0, "the service has no property-based test (pgregory.net/rapid: `rapid.Check`, `rapid.T.Repeat`)",
+                "example-based tests only pin the cases someone thought of; aggregate invariants (never negative, "
+                "only legal transitions, replay is idempotent) must hold for every command sequence",
+                "add `*_prop_test.go` with a rapid state machine for the richest aggregate (see "
+                ".claude/rules/fleet/property-and-fuzz-testing.md); `make prop` runs them")
+        _pbt_ci_wiring(root, "`make prop` + `make fuzz-smoke`, uploads fuzz-crashers on failure")
+    elif _node_service(root):
+        pj = json.loads(read(os.path.join(root, "package.json")))
+        deps = {**pj.get("dependencies", {}), **pj.get("devDependencies", {})}
+        has_tests = False
+        for dp, dns, fns in os.walk(root):
+            dns[:] = [d for d in dns if d not in (".git", "node_modules", "dist", "build", ".claude")]
+            if any(".prop.test." in fn for fn in fns):
+                has_tests = True
+                break
+        if "fast-check" not in deps or "@fast-check/vitest" not in deps or not has_tests:
+            err("R14", "package.json", 0, "the app has no fast-check property tests (`fast-check` + `@fast-check/vitest` and a `*.prop.test.ts(x)`)",
+                "parsers, formatters, mappers and client state are fed arbitrary input in production; example tests pin "
+                "only the cases someone thought of",
+                "add `*.prop.test.ts(x)` files and the `test:prop` script (see .claude/rules/fleet/property-and-fuzz-testing.md)")
+        _pbt_ci_wiring(root, "`FC_RUNS=2000 npm run test:prop`")
+    elif _py_service(root):
+        props = os.path.join(root, "tests", "test_properties.py")
+        if not (os.path.isfile(props) and "hypothesis" in read(props)):
+            err("R14", "tests/test_properties.py", 0, "the project has no Hypothesis property tests (tests/test_properties.py)",
+                "builders, parsers and the HTTP client are fed arbitrary input; example tests pin only the cases someone thought of",
+                "add tests/test_properties.py and tests/test_fuzz.py with Hypothesis (see .claude/rules/fleet/property-and-fuzz-testing.md)")
+        _pbt_ci_wiring(root, "`make prop` with HYPOTHESIS_PROFILE=ci")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default=".")
+    ap.add_argument("--require-pbt", action="store_true",
+                    help="accepted for compatibility: R14 (property/fuzz tests + prop-fuzz job + nightly) is always on")
     ap.add_argument("--stale-owners", default=os.environ.get("HARNESS_STALE_OWNERS", ",".join(STALE_OWNERS_DEFAULT)))
     a = ap.parse_args()
     root = os.path.abspath(a.root)
@@ -730,6 +1158,10 @@ def main():
     check_configmaps_mounted(root)
     check_coverage_scope(root)
     check_harness_files(root)
+    check_pbt_fuzz(root)
+    for w in workflow_sources(root):
+        check_pins(root, w)
+        check_ci_gate(root, w)
     for e in errors:
         print(e)
     print(f"repo-lint: {len(errors)} error(s)")
