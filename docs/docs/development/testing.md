@@ -19,7 +19,7 @@ flowchart BT
   integ["Integration (testcontainers)<br/>17 files in 7 packages<br/>make integration"]
   contract["Contract (Schemathesis)<br/>apis/openapi.yaml<br/>make contract"]
   evals["MCP evals<br/>E1 schemas, E2 wire, E3 behavioral"]
-  mut["Mutation (gremlins)<br/>internal/domain, efficacy 89%"]
+  mut["Mutation (gremlins)<br/>each MUTATION_FAST_PKGS package, then internal/domain<br/>efficacy 89%"]
   unit --> integ --> bdd --> contract
   arch -.-> unit
   evals -.-> bdd
@@ -40,7 +40,7 @@ Source: `Makefile`, `.github/workflows/ci.yml`, `features/`, `internal/architect
 | `make bdd` | `go test ./... -run TestFeatures -v` | nothing external |
 | `make contract` | `scripts/contract-test.sh` | `st` (`pip install 'schemathesis==4.28.0'`) |
 | `make arch-test` | `go test ./internal/architecture/... -v` | nothing external |
-| `make mutation` | `gremlins unleash ./internal/domain` | gremlins v0.6.0 |
+| `make mutation` | `gremlins unleash` on each package of `MUTATION_FAST_PKGS` (`aisle`, `placement`, `shared`, `site`, `slot`, `structure`, `zone`), then on `./internal/domain` | gremlins v0.6.0 |
 | `make vuln` | `govulncheck ./...` | govulncheck |
 | `make guide-lint` / `make harness-test` | agent-guide lint and hook tests (Python) | python3 |
 
@@ -187,15 +187,26 @@ The CI `evals-tests` job runs
   or extra arguments, resource templates, prompts, session close.
 - **E3, behavioural**: `TestMCPEvalSuite` runs `mcp_tools.feature`.
 
+## Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and lists its property tests, following
+the fleet rule `.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests (`TestAisleModelProp`,
+`TestCrossAisleModelProp`, `TestLocationSlotModelProp`, `TestSiteModelProp`, `TestZoneModelProp`,
+`TestServiceModelProp`) each run random command sequences against an independent model and check every return, error,
+event and invariant, with a `...Coverage` twin that fails when an action never ran. `make prop` runs every property
+test at 1000 checks per property (only the packages that import rapid). These tests are what the per-PR mutation job
+measures (next section).
+
 ## Mutation testing (gremlins)
 
 `.gremlins.yaml` pins 2 workers, a timeout coefficient of 30, and thresholds
-**efficacy 89%** and **mutant-coverage 95%**. The last measurement was 99
-mutants with 89 killed, 89.90% efficacy and 100% coverage (see
-`MUTATION.md`). The default mutator set is listed explicitly.
+**efficacy 89%** and **mutant-coverage 95%**. The last whole-layer measurement
+was 99 mutants with 89 killed, 89.90% efficacy and 100% coverage; `MUTATION.md`
+has the per-package numbers. The default mutator set is listed explicitly.
 
-- `mutation-fast` runs on every push and PR, blocking, with
-  `gremlins unleash ./internal/domain`.
+- `mutation-fast` runs on every push and PR, blocking, with `make mutation`:
+  one `gremlins unleash` per package of `MUTATION_FAST_PKGS` (each must clear
+  the thresholds on its own), then `./internal/domain`.
 - `mutation` runs weekly (Monday 06:00 UTC) or on dispatch with
   `--workers 1 --timeout-coefficient 30`. It opens a `harness:red` issue on
   failure.
@@ -212,7 +223,7 @@ mutants with 89 killed, 89.90% efficacy and 100% coverage (see
 | `contract` | Schemathesis 4.28.0 through `scripts/contract-test.sh` | push / PR |
 | `evals-tests` | MCP evals (see above) | push / PR |
 | `integration` | build, vet and test with `-tags=integration` (testcontainers) | push / PR |
-| `mutation-fast` | gremlins over `./internal/domain` | push / PR |
+| `mutation-fast` | `make mutation`: gremlins per `MUTATION_FAST_PKGS` package, then over `./internal/domain` | push / PR |
 | `vuln` | govulncheck v1.8.0 | push / PR |
 | `api-lint` | Spectral over `apis/openapi.yaml` (`--fail-severity=warn`) | push / PR |
 | `docs-api-drift` | `npm run clean-api-docs && npm run gen-api-docs`, then `git diff --exit-code -- docs/api-reference/rest` | push / PR |

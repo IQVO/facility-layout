@@ -893,7 +893,7 @@ make check-fast # quickest gate: fmt-check, vet, arch-test
 make check      # fast pre-commit loop: fmt-check, vet, build, lint, test
 make check-all  # pre-push gate: check + coverage (90% gate) + arch-test + bdd
 make vuln       # govulncheck ./... (supply-chain sensor)
-make mutation   # gremlins over ./internal/domain, thresholds from .gremlins.yaml
+make mutation   # gremlins per MUTATION_FAST_PKGS package, then ./internal/domain; thresholds from .gremlins.yaml
 ```
 
 `make check` needs no database and runs in well under a minute; `make
@@ -934,8 +934,8 @@ go test ./features/ -run TestFeatures -v
 # architecture fitness tests (arch-go)
 go test ./internal/architecture/... -v
 
-# mutation testing — blocking fast run, config in .gremlins.yaml (see MUTATION.md)
-gremlins unleash ./internal/domain
+# mutation testing — the blocking CI run, config in .gremlins.yaml (see MUTATION.md)
+make mutation   # gremlins per MUTATION_FAST_PKGS package, then ./internal/domain
 
 # vulnerability scan (dependencies + Go stdlib)
 govulncheck ./...
@@ -945,8 +945,8 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `complexity` (gocyclo/gocognit/
 cyclop/funlen/nestif gates), `test` (with the 90% coverage gate), `bdd`,
 `contract` (Schemathesis property-based tests over `apis/openapi.yaml`),
 `evals-tests` (the MCP eval suites as their own named, individually-gating
-check), `integration`, `mutation-fast` (the blocking mutation subset,
-thresholds from `.gremlins.yaml`), `vuln` (govulncheck), `api-lint`,
+check), `integration`, `mutation-fast` (`make mutation`: gremlins per
+`MUTATION_FAST_PKGS` package, then the whole domain layer; thresholds from `.gremlins.yaml`), `vuln` (govulncheck), `api-lint`,
 `docs-api-drift` (regenerates the REST reference from `apis/openapi.yaml`
 and fails if it differs from what's committed), `helm-lint`, `arch-test` and
 `web` (lint/typecheck/test/build of `web/` against `warehouse-ui-kit`) on

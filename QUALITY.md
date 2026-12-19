@@ -72,8 +72,9 @@ truncates, so execution order does not matter.
 
 gremlins against `internal/domain/...` only, configured once in
 `.gremlins.yaml`. It runs twice: **`mutation-fast` blocks every push and PR**
-(same scope, 2 workers, ~60s, gated at >= 89% efficacy / >= 95% mutator
-coverage), and the exhaustive `mutation` job stays on `workflow_dispatch` and
+(`make mutation`: one run per package of the Makefile's `MUTATION_FAST_PKGS`,
+each gated on its own, then the whole layer; 2 workers; a run must measure
+above 89% efficacy / 95% mutator coverage), and the exhaustive `mutation` job stays on `workflow_dispatch` and
 the weekly schedule. Baseline: **89.90% test efficacy, 100% mutator coverage,
 0 uncovered mutants** — the gate sits just under it, so a lost assertion goes
 red. See [MUTATION.md](MUTATION.md) for the full triage of
