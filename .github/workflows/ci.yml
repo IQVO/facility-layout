@@ -4,8 +4,6 @@ on:
     branches: [main, develop]
   pull_request:
     branches: [main, develop]
-  schedule:
-    - cron: "0 6 * * 1"   # weekly, Monday 6am UTC, for the mutation job only
   workflow_dispatch: {}
 
 permissions:
@@ -48,18 +46,19 @@ jobs:
       - run: python3 scripts/harness/repo_lint.py
       - run: python3 scripts/harness/test_hook.py
       - run: python3 scripts/harness/test_red_issue.py
+      - run: python3 scripts/harness/test_pinned_consumers.py
       - run: python3 scripts/harness/test_repo_lint.py
       - run: python3 scripts/harness/test_asyncapi_breaking.py
 
 
+  # ============================================================
+  # CLASSIFICATION: LINTERS & STATIC ANALYSIS (code complexity)
+  # ============================================================
   # Complexity gate as its own named check: cyclomatic (gocyclo, cyclop),
   # cognitive (gocognit), nesting (nestif) and function size (funlen).
   # Thresholds live in .golangci.yml; --enable-only runs just these five
   # so violations surface under their own check name. The report step is
   # informational (step summary, functions over 10 vs the gate of 15).
-  # ============================================================
-  # CLASSIFICATION: LINTERS & STATIC ANALYSIS (code complexity)
-  # ============================================================
   complexity:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -81,15 +80,15 @@ jobs:
           echo "### gocyclo — functions over 10 (informational; the gate is 15)" >> "$GITHUB_STEP_SUMMARY"
           go list -f '{{.Dir}}' ./... | grep -v '/web/' | xargs -r gocyclo -over 10 | awk '!seen[$0]++' | grep -v '/web/' | tee -a "$GITHUB_STEP_SUMMARY" || true
 
+  # ============================================================
+  # CLASSIFICATION: LINTERS & STATIC ANALYSIS (file length)
+  # ============================================================
   # File-length budget: at most 300 lines of code per production Go file
   # (revive file-length-limit; comments and blank lines are not counted;
   # settings in .golangci.yml). Pull requests into develop: BLOCKING for every
   # Go file the PR adds or touches, so an oversized legacy file is split the
   # next time it changes. Release PRs (develop -> main), push and schedule: an
   # informational report of the whole backlog, so releases are never blocked.
-  # ============================================================
-  # CLASSIFICATION: LINTERS & STATIC ANALYSIS (file length)
-  # ============================================================
   file-length:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -158,6 +157,9 @@ jobs:
       - name: Run BDD (godog/Gherkin) acceptance tests
         run: go test ./... -run TestFeatures -v
 
+  # ============================================================
+  # CLASSIFICATION: CONTRACT TESTING (OpenAPI / Schemathesis)
+  # ============================================================
   # Property-based contract testing: boots the REAL cmd/facility and generates
   # valid AND invalid requests for every operation in apis/openapi.yaml,
   # asserting response conformance (status codes, content types, response
@@ -173,9 +175,6 @@ jobs:
   # service-container port mapping below (the first produce would otherwise
   # fail on the inter-broker address). No topic is pre-created: the broker
   # auto-creates them like the cluster does.
-  # ============================================================
-  # CLASSIFICATION: CONTRACT TESTING (OpenAPI / Schemathesis)
-  # ============================================================
   contract:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -217,12 +216,12 @@ jobs:
           KAFKA_BROKERS: "localhost:9092"
         run: ./scripts/contract-test.sh
 
-  # The MCP eval gate as its own named check: the eval suites from
-  # internal/adapters/inbound/mcp run inside the `test` job too; this job makes the gate
-  # visible — and individually gating — on every push and PR.
   # ============================================================
   # CLASSIFICATION: EVALUATION TESTING (MCP evals)
   # ============================================================
+  # The MCP eval gate as its own named check: the eval suites from
+  # internal/adapters/inbound/mcp run inside the `test` job too; this job makes the gate
+  # visible — and individually gating — on every push and PR.
   evals-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -291,84 +290,6 @@ jobs:
         run: go install golang.org/x/vuln/cmd/govulncheck@v1.8.0
       - name: Vulnerability scan (dependencies + Go stdlib)
         run: govulncheck ./...
-
-  mutation:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: write
-    timeout-minutes: 90
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: go.mod
-      - name: Install gremlins
-        run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
-      - name: Mutation testing (domain layer)
-        run: gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30
-      - name: Open or refresh the harness:red issue on a scheduled failure
-        if: failure() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/harness/red_issue.py mutation "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-      - name: Close the harness:red issue when the scheduled run recovers
-        if: success() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/harness/red_issue.py mutation --close
-
-  # ============================================================
-  # CLASSIFICATION: CONTINUOUS DRIFT (advisory, weekly — never blocks a PR)
-  # ============================================================
-  drift:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: write
-    timeout-minutes: 30
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: "20"
-      - name: Dead code (go tool deadcode, -test so test-only helpers don't false-positive)
-        run: |
-          go install golang.org/x/tools/cmd/deadcode@v0.35.0
-          echo "### deadcode" >> "$GITHUB_STEP_SUMMARY"
-          deadcode -test ./... | tee -a "$GITHUB_STEP_SUMMARY" || true
-      - name: Unused/stale go.mod entries (go mod tidy -diff)
-        run: |
-          echo "### go mod tidy -diff" >> "$GITHUB_STEP_SUMMARY"
-          go mod tidy -diff | tee -a "$GITHUB_STEP_SUMMARY" || true
-      - name: Unused frontend exports/files/deps (knip)
-        working-directory: web
-        run: |
-          npm ci
-          echo "### knip (web/)" >> "$GITHUB_STEP_SUMMARY"
-          npx knip@6.50.0 --no-exit-code | tee -a "$GITHUB_STEP_SUMMARY" || true
-      - name: Coverage quality — high-coverage functions with a surviving mutant
-        run: |
-          go test ./internal/domain/... -coverprofile=/tmp/cov.out -covermode=atomic
-          go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
-          gremlins unleash ./internal/domain --workers 1 --timeout-coefficient 30 > /tmp/gremlins.log 2>&1 || true
-          echo "### coverage-quality" >> "$GITHUB_STEP_SUMMARY"
-          python3 scripts/coverage-quality.py /tmp/cov.out /tmp/gremlins.log | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Open or refresh the harness:red issue on a scheduled failure
-        if: failure() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/harness/red_issue.py drift "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-      - name: Close the harness:red issue when the scheduled run recovers
-        if: success() && github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/harness/red_issue.py drift --close
 
   # ============================================================
   # CLASSIFICATION: LINTERS & STATIC ANALYSIS (API contracts)
@@ -610,40 +531,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PRODUCER: ${{ github.repository }}
         run: |
-          python3 - <<'PY'
-          import concurrent.futures, json, os, re, subprocess
-          producer = os.environ["PRODUCER"]
-          org = producer.split("/")[0]
-          def gh(*args):
-              return subprocess.run(["gh", "api", *args], capture_output=True, text=True, timeout=60)
-          def pins(repo):
-              out = gh("-H", "Accept: application/vnd.github.raw", f"repos/{org}/{repo}/contents/contracts/pinned.json?ref=develop")
-              if out.returncode != 0:
-                  return repo, []
-              try:
-                  return repo, [p for p in json.loads(out.stdout).get("pins", []) if p.get("repo") == producer]
-              except (ValueError, AttributeError):
-                  return repo, []
-          rest, events = set(), set()
-          try:
-              listing = gh("--paginate", f"orgs/{org}/repos?per_page=100", "--jq", ".[] | select(.archived | not) | .name")
-              if listing.returncode != 0:
-                  raise RuntimeError(listing.stderr.strip() or "repo listing failed")
-              with concurrent.futures.ThreadPoolExecutor(8) as pool:
-                  for repo, found in pool.map(pins, listing.stdout.split()):
-                      for pin in found:
-                          base = os.path.basename(str(pin.get("path", "")))
-                          if re.fullmatch(r"[A-Za-z0-9._-]+", repo) and base.startswith("openapi"):
-                              rest.add(repo)
-                          elif re.fullmatch(r"[A-Za-z0-9._-]+", repo) and base.startswith("asyncapi"):
-                              events.add(repo)
-          except Exception as exc:  # the lookup is advice, never a gate
-              print(f"::notice::consumer lookup unavailable ({exc}); the gate still runs with a generic message")
-              rest, events = set(), set()
-          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              out.write(f"rest={','.join(sorted(rest))}\nevents={','.join(sorted(events))}\n")
-          print("REST pinners:", sorted(rest), "| event pinners:", sorted(events))
-          PY
+          python3 scripts/harness/pinned_consumers.py
       - name: Install oasdiff v1.38.0 (sha256-pinned release tarball)
         if: steps.apis.outputs.openapi == 'true'
         env:
@@ -771,12 +659,62 @@ jobs:
           severity: 'CRITICAL,HIGH'
 
   # ============================================================
+  # CLASSIFICATION: MERGE GATE (aggregate verdict)
+  # ============================================================
+  # One verdict over every job that guards a merge or a publish. The publish jobs depend on this
+  # job alone, so a new sensor is added to `needs` here once and the publish gate follows.
+  # A job that did not run by design (helm-lint, spec-breaking and trivy-scan are PR-only)
+  # counts as passed; a failed or cancelled one fails the gate with a line naming it. `if:
+  # always()` is what makes the gate report instead of being skipped when a sensor is red.
+  # The scheduled jobs (scheduled.yml) are not part of it: they report through `harness:red`.
+  ci-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs:
+      - lint
+      - guide-lint
+      - complexity
+      - file-length
+      - test
+      - bdd
+      - contract
+      - evals-tests
+      - integration
+      - mutation-fast
+      - vuln
+      - api-lint
+      - docs-api-drift
+      - helm-lint
+      - chart-tests
+      - arch-test
+      - web
+      - pinned-contracts
+      - spec-breaking
+      - trivy-scan
+      - prop-fuzz
+    steps:
+      - name: Every needed job passed or was skipped by design
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          bad=$(jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "\(.key)=\(.value.result)"' <<<"$NEEDS")
+          if [ -n "$bad" ]; then
+            while IFS= read -r line; do
+              echo "::error::${line%%=*} finished ${line#*=}: open that job's log; this gate only aggregates."
+            done <<<"$bad"
+            exit 1
+          fi
+          echo "All needed jobs passed or were skipped by design."
+
+  # ============================================================
   # CLASSIFICATION: PUBLISH (Docker image) -- push-to-main only
   # ============================================================
   docker-publish:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    needs: [lint, complexity, test, bdd, contract, integration, mutation-fast, vuln, api-lint, arch-test, evals-tests]
+    needs: [ci-gate]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: read
@@ -831,14 +769,14 @@ jobs:
           path: sbom.spdx.json
           retention-days: 90
 
+  # ============================================================
+  # CLASSIFICATION: PUBLISH (GitHub release + Helm chart) -- push-to-main only
+  # ============================================================
   # Cuts a GitHub Release (+ matching git tag + versioned Docker tag) on every
   # merge to main. Runs only after docker-publish actually succeeded, so a
   # release always points at an image that is genuinely live on GHCR.
   # Versioning: simple auto-increment patch (vX.Y.Z -> vX.Y.(Z+1)), starting
   # at v0.1.0 if no tag exists yet. No commit-message parsing.
-  # ============================================================
-  # CLASSIFICATION: PUBLISH (GitHub release + Helm chart) -- push-to-main only
-  # ============================================================
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 10
