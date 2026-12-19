@@ -17,7 +17,8 @@ not brick the agent), the lefthook/CI gates remain the hard backstop.
 Subcommands
   pre             PreToolUse guard (dangerous shell, protected paths)
   post            PostToolUse feedback after an edit (gofmt + go vet, scoped)
-  stop            Stop gate: `make check-fast` must be green before "done"
+  stop            Stop gate: `make check-fast` must be green before "done", and diff_guard.py (a changed
+                  assertion or a lowered gate needs a `changed because:` line in the same file)
   changed-pkgs    print Go packages touched vs HEAD (used by `make check-fast`)
 
 Environment knobs
@@ -28,6 +29,7 @@ Environment knobs
   HARNESS_ALLOW_FORCE_PUSH=1    permit force pushes (user explicitly authorised)
   HARNESS_ALLOW_DESTRUCTIVE=1   permit reset --hard / clean -f / rm -rf
   HARNESS_SKIP_STOP=1           skip the stop gate
+  HARNESS_SKIP_DIFF_GUARD=1     skip only the diff_guard check inside the stop gate (the user sets it)
 """
 from __future__ import annotations
 
@@ -337,6 +339,13 @@ def cmd_stop(payload: dict) -> int:
     if not changed:
         print("{}")
         return 0  # read-only / docs-only turn
+    # Deterministic sensor: a changed assertion or a weakened gate must carry `changed because:` (diff_guard.py).
+    guard = os.path.join(os.path.dirname(os.path.abspath(__file__)), "diff_guard.py")
+    if os.path.isfile(guard) and os.environ.get("HARNESS_SKIP_DIFF_GUARD") != "1":
+        gcode, gout = run([sys.executable, guard], root, 60)
+        if gcode == 2:
+            eprint(gout.strip() or "diff_guard: a test or gate change carries no reason")
+            return 2
     if not os.path.isfile(os.path.join(root, "Makefile")):
         print("{}")
         return 0
