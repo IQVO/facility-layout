@@ -84,7 +84,7 @@ make check       # fmt-check + vet + build + lint + test — before every commit
 make check-all   # check + coverage(90%) + arch-test + bdd — before every push
 make integration # Postgres/Kafka integration tests — needs Docker (testcontainers)
 make vuln        # govulncheck — after touching go.mod/go.sum
-make mutation    # gremlins on internal/domain — after changing domain behaviour
+make mutation    # gremlins per MUTATION_FAST_PKGS package, then ./internal/domain — after changing domain behaviour
 ```
 
 Docs site: `cd docs && npm ci && npm run gen-api-docs` (regenerates the API

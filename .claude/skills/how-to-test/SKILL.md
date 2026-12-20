@@ -21,8 +21,8 @@ testing exists specifically because green tests can assert nothing.
    `./internal/domain/...,./internal/application/...`) — proves lines
    executed. Proves nothing about whether the test asserted the right
    thing.
-3. **Mutation testing** (`make mutation`, gremlins, scoped to
-   `internal/domain` — see `MUTATION.md`) — proves the tests actually
+3. **Mutation testing** (`make mutation`, gremlins once per package of
+   `MUTATION_FAST_PKGS`, then over `internal/domain` — see `MUTATION.md`) — proves the tests actually
    ASSERT, not merely execute. A mutant is a deliberately broken version
    of the code (`<` -> `<=`, `+` -> `-`, etc.); if the test suite still
    passes against the mutant, it "survived" (LIVED) — meaning no test
@@ -31,11 +31,15 @@ testing exists specifically because green tests can assert nothing.
    end-to-end through the real HTTP surface, not through a mocked port.
    See `features/structure.feature` for the shape.
 
-## Mutation testing runs the WHOLE domain layer, not one package — and here's the actual math
+## Mutation testing runs every listed package, then the WHOLE domain layer
 
-`.gremlins.yaml`'s comment and `MUTATION.md` both record why:
-narrowing the scope to make a mutation run cheap enough to block on was
-measured here and rejected.
+`make mutation` (the CI `mutation-fast` job) runs gremlins once per
+package of the Makefile's `MUTATION_FAST_PKGS` (`aisle`, `placement`,
+`shared`, `site`, `slot`, `structure`, `zone`), each against the
+`.gremlins.yaml` gate on its own, then once over `./internal/domain`
+(which also covers `travel`). The earlier measurement below is why a
+single package was never the gate (`.gremlins.yaml`'s comment and
+`MUTATION.md`):
 
 | scope | mutants | efficacy | runtime |
 |-------|---------|----------|---------|
@@ -52,7 +56,7 @@ threshold against a subset that hides real survivors.
 
 `.gremlins.yaml` fails on `<=` the threshold, not `>=` — read the
 comment at the top of `.gremlins.yaml` for the exact current values
-(efficacy >= 89, mutant-coverage >= 95) and when they were last
+(efficacy 89, mutant-coverage 95; a run must measure above them) and when they were last
 re-baselined against a measured run (89.90% efficacy / 100.00% mutator
 coverage at baseline).
 
@@ -122,8 +126,8 @@ that only proves an implementation detail the domain never promised.
 ## Diagnosing a `mutation-fast` CI failure: diff against develop, don't chase every LIVED line
 
 ```bash
-gremlins unleash ./internal/domain          # on your branch
-git stash && git checkout origin/develop -- . && gremlins unleash ./internal/domain   # baseline
+gremlins unleash ./internal/domain/<pkg>    # on your branch: the package make mutation failed on (or ./internal/domain)
+git stash && git checkout origin/develop -- . && gremlins unleash ./internal/domain/<pkg>   # baseline
 ```
 
 Only entries NEW on your branch are your regression. This repo already
@@ -170,6 +174,6 @@ Run both explicitly before pushing if you touched `internal/domain/` or
 `go.mod`/`go.sum`:
 
 ```bash
-make mutation    # gremlins unleash ./internal/domain
+make mutation    # gremlins per MUTATION_FAST_PKGS package, then ./internal/domain
 make vuln        # govulncheck ./...
 ```
