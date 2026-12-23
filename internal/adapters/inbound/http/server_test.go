@@ -60,6 +60,7 @@ type testHarness struct {
 	server    *inboundhttp.Server
 	publisher *events.BufferedPublisher
 	zones     *countingZoneRepo
+	aisles    *memory.AisleRepo
 }
 
 // newTestHarness wires every use case over fresh in-memory adapters, so a
@@ -136,6 +137,7 @@ func newTestUseCases(t *testing.T) *testHarness {
 		TakeLocationOutOfService:    &usecases.TakeLocationOutOfService{Slots: slots, Events: publisher, Clock: clock},
 		ReturnLocationToService:     &usecases.ReturnLocationToService{Slots: slots, Events: publisher, Clock: clock},
 		SetAisleGeometry:            &usecases.SetAisleGeometry{Aisles: aisles, Events: publisher, Clock: clock},
+		DeclareAisleAccessProfile:   &usecases.DeclareAisleAccessProfile{Zones: zones, Aisles: aisles, Events: publisher, Clock: clock},
 		RegisterFixedStructure:      &usecases.RegisterFixedStructure{Sites: sites, Structures: structures, Events: publisher, Clock: clock},
 		ListFixedStructures:         &usecases.ListFixedStructures{Sites: sites, Structures: structures},
 
@@ -153,7 +155,7 @@ func newTestUseCases(t *testing.T) *testHarness {
 		},
 	}
 
-	return &testHarness{server: s, publisher: publisher, zones: zones}
+	return &testHarness{server: s, publisher: publisher, zones: zones, aisles: aisles}
 }
 
 type response struct {

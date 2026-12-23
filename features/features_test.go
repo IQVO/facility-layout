@@ -148,6 +148,7 @@ func (w *world) start() {
 
 		ListLocationsByRole:         &usecases.ListLocationsByRole{Sites: sites, Zones: zones, Slots: slots},
 		SetLocationGeometry:         &usecases.SetLocationGeometry{Slots: slots, Events: publisher, Clock: clock},
+		DeclareAisleAccessProfile:   &usecases.DeclareAisleAccessProfile{Zones: zones, Aisles: aisles, Events: publisher, Clock: clock},
 		DeclareLocationHandlingUnit: &usecases.DeclareLocationHandlingUnit{Slots: slots, Events: publisher, Clock: clock},
 		TakeLocationOutOfService:    &usecases.TakeLocationOutOfService{Slots: slots, Events: publisher, Clock: clock},
 		ReturnLocationToService:     &usecases.ReturnLocationToService{Slots: slots, Events: publisher, Clock: clock},
@@ -1019,6 +1020,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	w.registerCapabilitySteps(sc)
 	w.registerSiteRoleSteps(sc)
 	w.registerIdentitySteps(sc)
+	w.registerAccessProfileSteps(sc)
 	w.registerRulesSteps(sc)
 	w.registerOutOfServiceSteps(sc)
 	w.registerAutomatedStorageSteps(sc)

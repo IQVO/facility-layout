@@ -123,6 +123,8 @@ func newIdempotencyRouterPublishing(t *testing.T, pool *pgxpool.Pool, publisher 
 
 		RegisterAisle: &usecases.RegisterAisle{Zones: zones, Aisles: aisles, Events: publisher, Clock: clock, UnitOfWork: uow},
 		GetAisle:      &usecases.GetAisle{Aisles: aisles},
+		// PUT .../access-profile: no Idempotency-Key, like the other PUTs.
+		DeclareAisleAccessProfile: &usecases.DeclareAisleAccessProfile{Zones: zones, Aisles: aisles, Events: publisher, Clock: clock, UnitOfWork: uow},
 
 		RegisterLocationType: &usecases.RegisterLocationType{LocationTypes: locationTypes, Events: publisher, Clock: clock, UnitOfWork: uow},
 		GetLocationType:      &usecases.GetLocationType{LocationTypes: locationTypes},

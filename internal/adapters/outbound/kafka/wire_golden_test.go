@@ -48,6 +48,11 @@ func wireCases(t *testing.T) []wireCase {
 		wireCase{"SiteCapabilityChanged_allOff", shared.NewSiteCapabilityChanged(at, "WH1", false, false, 0)},
 		wireCase{"FacilityLayoutImported_zero", shared.NewFacilityLayoutImported(at, 0, 0, 0)},
 	)
+	for _, v := range accessProfileVariants() {
+		if v.suffix != "" {
+			out = append(out, wireCase{"AisleAccessProfileDeclared" + v.suffix, v.event})
+		}
+	}
 	return out
 }
 

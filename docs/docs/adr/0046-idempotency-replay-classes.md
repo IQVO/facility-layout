@@ -103,7 +103,7 @@ mechanism is proven with a synthetic OUTCOME refusal over the real middleware an
 
 ### 4. The class table
 
-95 problem types: 72 FINAL, 0 OUTCOME, 23 RETRYABLE. This table is held equal to the
+97 problem types: 74 FINAL, 0 OUTCOME, 23 RETRYABLE. This table is held equal to the
 catalogue (slug, status, class) by `TestTheADRClassTableMatchesTheCatalogue`. Every non-FINAL row says why, with
 lines; the FINAL rows that are not plain request validation say why too. "Not keyed" means no keyed route can
 answer it today; its class is still declared. A slug that several sentinels share has one class
@@ -155,6 +155,7 @@ answer it today; its class is still declared. A slug that several sentinels shar
 | `invalid-dimensions` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `invalid-gln` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `invalid-layout-format` | 400 | FINAL | `GET .../layout?format=` query; not keyed. |
+| `invalid-level-access` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone (ADR 0054). |
 | `invalid-limit` | 400 | FINAL | Collection `GET` query; not keyed. |
 | `invalid-location-type` | 400 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `invalid-max-volume` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
@@ -188,6 +189,7 @@ answer it today; its class is still declared. A slug that several sentinels shar
 | `site-not-active` | 409 | FINAL | A decommissioned site never returns (ADR 0005); no use case decommissions a site, so no keyed route can answer it today (`import_facility_layout.go:206` answers it per row) (J2). |
 | `site-not-found` | 404 | RETRYABLE | `FindByCode` found no site (`register_zone.go:51`, `register_fixed_structure.go:33`, `register_location_slot.go:283`). Site codes are chosen by the caller, so another request can register the site a moment later; nothing is deleted, but absence is what can change (J3). Nothing committed (before `atomically`). Proven by `TestReplayClass_SiteNotFoundIsReleasedSoTheRetryFindsItOnceRegistered`. |
 | `spot-kind-not-allowed` | 422 | RETRYABLE | `slot/identity.go:49`: the slot's role comes from the named location type (J4). |
+| `unknown-access-class` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone (ADR 0054). |
 | `unknown-activity` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `unknown-direction` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |
 | `unknown-dock-flow` | 422 | FINAL | Validation of the request's own fields or path: a function of the request alone. |

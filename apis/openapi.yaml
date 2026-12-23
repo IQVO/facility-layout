@@ -1392,6 +1392,120 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /zones/{zoneId}/aisles/{aisleCode}/access-profile:
+    put:
+      operationId: declareAisleAccessProfile
+      summary: Declare how the levels of an aisle are reached
+      description: >-
+        Declares the aisle's access profile (ADR-0054): a default class
+        (`accessClass`) and a class per level (`levelAccess`, keyed by the
+        exact text of the level segment of a location code). Classes:
+        `FLOOR` (everybody can reach it), `STEP`, `LIFT_LOW`, `LIFT_HIGH`,
+        `VNA`; there is no hierarchy between them. The body is the WHOLE
+        profile: a declaration replaces the previous one, and an empty
+        object `{}` clears it. The aisle must already exist and must not be
+        Decommissioned. When the profile differs from the current one,
+        AisleAccessProfileDeclared is published through the transactional
+        outbox (a clear is announced too, with neither field). Repeating the
+        current profile is an idempotent no-op: 200, no write, no event, so
+        no Idempotency-Key is needed, like the geometry PUTs.
+
+
+        What a level needs resolves as `levelAccess[level]`, else
+        `accessClass`, else no requirement. This context only publishes the
+        fact; it never refuses a task, a worker or a truck because of it.
+
+
+        An unknown class (the default or a level's value, an empty value
+        included) is 422 `unknown-access-class`; a level key that is not
+        `[A-Z0-9]+`, or more than 64 levels, is 422 `invalid-level-access`.
+        The body is read like every other request body of this API: a
+        property the request schema does not describe is ignored, not
+        refused; a body that cannot be read as one JSON object (empty, not
+        JSON, an array, a property of the wrong type) is 400
+        `malformed-request-body`.
+      tags: [Aisles]
+      parameters:
+        - $ref: "#/components/parameters/ZoneId"
+        - name: aisleCode
+          in: path
+          required: true
+          description: The aisle segment of a LocationCode.
+          schema:
+            type: string
+            pattern: "^[A-Z0-9]+$"
+          example: A07
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeclareAisleAccessProfileRequest"
+            examples:
+              highRack:
+                summary: Lift trucks by default, the floor level and a step level named
+                value:
+                  accessClass: LIFT_LOW
+                  levelAccess:
+                    "01": FLOOR
+                    "02": STEP
+                    "06": LIFT_HIGH
+              clear:
+                summary: An empty object clears the profile
+                value: {}
+      responses:
+        "200":
+          description: The aisle after the declaration (or unchanged, for a repeat), in the `GET /zones/{zoneId}/aisles/{aisleCode}` shape.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Aisle"
+              example:
+                aisleId: WH1-STOR-AMB-A07
+                zoneId: WH1-STOR-AMB
+                aisleCode: A07
+                sequenceHint: 7
+                direction: TwoWay
+                status: Active
+                accessClass: LIFT_LOW
+                levelAccess:
+                  "01": FLOOR
+                  "02": STEP
+                  "06": LIFT_HIGH
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          description: >-
+            `unknown-access-class`: a class is not one of `FLOOR`, `STEP`,
+            `LIFT_LOW`, `LIFT_HIGH`, `VNA` (the default, or a level's value).
+            `invalid-level-access`: a level key is not `[A-Z0-9]+`, or there
+            are more than 64 levels. Nothing was written.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                unknownAccessClass:
+                  value:
+                    type: https://errors.facility-layout.warehouse-systems.dev/unknown-access-class
+                    title: Access class must be one of FLOOR, STEP, LIFT_LOW, LIFT_HIGH, VNA
+                    status: 422
+                    detail: "access class must be one of FLOOR, STEP, LIFT_LOW, LIFT_HIGH, VNA"
+                    instance: /zones/WH1-STOR-AMB/aisles/A07/access-profile
+                invalidLevelAccess:
+                  value:
+                    type: https://errors.facility-layout.warehouse-systems.dev/invalid-level-access
+                    title: Access profile levels must be [A-Z0-9]+ keys, at most 64 of them
+                    status: 422
+                    detail: "access profile levels must be [A-Z0-9]+ keys, at most 64 of them"
+                    instance: /zones/WH1-STOR-AMB/aisles/A07/access-profile
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /zones/{zoneId}/cross-aisles:
     post:
       operationId: registerCrossAisle
@@ -3242,6 +3356,46 @@ components:
         trafficMode:
           $ref: "#/components/schemas/TrafficMode"
 
+    AccessClass:
+      type: string
+      enum: [FLOOR, STEP, LIFT_LOW, LIFT_HIGH, VNA]
+      description: >-
+        What it takes to reach a place (ADR-0054). `FLOOR`: everybody can
+        reach it, so a consumer derives no requirement from it; it exists to
+        say that one level of an aisle whose default is higher is at floor
+        height. `STEP`, `LIFT_LOW`, `LIFT_HIGH`, `VNA`: ever more demanding
+        ways of reaching a level. There is no hierarchy between the classes:
+        a class never implies another.
+      example: LIFT_LOW
+
+    LevelAccess:
+      type: object
+      maxProperties: 64
+      additionalProperties:
+        $ref: "#/components/schemas/AccessClass"
+      description: >-
+        The access class of single levels of an aisle, keyed by the EXACT
+        text of the level segment of a location code (`"06"`, never `6`):
+        every key matches `[A-Z0-9]+` (422 `invalid-level-access` otherwise),
+        at most 64 entries. A level named here wins over the aisle's default
+        `accessClass`.
+      example:
+        "01": FLOOR
+        "06": LIFT_HIGH
+
+    DeclareAisleAccessProfileRequest:
+      type: object
+      description: >-
+        The body of `PUT /zones/{zoneId}/aisles/{aisleCode}/access-profile`:
+        the WHOLE profile, both parts optional, so `{}` clears it. Like every
+        request schema of this API it does not close its properties: a key it
+        does not describe is ignored, not refused.
+      properties:
+        accessClass:
+          $ref: "#/components/schemas/AccessClass"
+        levelAccess:
+          $ref: "#/components/schemas/LevelAccess"
+
     SetAisleGeometryRequest:
       type: object
       required: [centreline]
@@ -3279,6 +3433,14 @@ components:
           allOf:
             - $ref: "#/components/schemas/Segment"
           description: The aisle's travel centreline, when set (ADR-0017). Absent until SetAisleGeometry is called.
+        accessClass:
+          allOf:
+            - $ref: "#/components/schemas/AccessClass"
+          description: The aisle's default access class (ADR-0054), when one was declared. Omitted while none is, so an aisle that never declared a profile reads exactly as before. Declare it with `PUT /zones/{zoneId}/aisles/{aisleCode}/access-profile`; `AisleRegistered` never carries it.
+        levelAccess:
+          allOf:
+            - $ref: "#/components/schemas/LevelAccess"
+          description: The access class of single levels (ADR-0054), when any was declared. Omitted while none is.
 
     RegisterAisleRequest:
       type: object

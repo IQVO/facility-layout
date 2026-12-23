@@ -41,6 +41,9 @@ type Aisle struct {
 	direction    shared.Direction
 	status       shared.Status
 	centreline   shared.Segment
+	// accessProfile is how the aisle's levels are reached (ADR-0054); the
+	// zero profile means no requirement recorded.
+	accessProfile AccessProfile
 }
 
 // NewAisle validates and constructs an Active Aisle scoped to zoneID.

@@ -108,6 +108,14 @@ func toAisleResponse(a *aisle.Aisle) aisleResponse {
 			End:   toPoint3DResponse(centreline.End()),
 		}
 	}
+	profile := a.AccessProfile()
+	out.AccessClass = string(profile.Default)
+	if len(profile.Levels) > 0 {
+		out.LevelAccess = make(map[string]string, len(profile.Levels))
+		for level, class := range profile.Levels {
+			out.LevelAccess[level] = string(class)
+		}
+	}
 	return out
 }
 

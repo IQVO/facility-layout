@@ -182,6 +182,7 @@ const sidebars: SidebarsConfig = {
         'adr/0051-analytics-consumer-waits-for-its-topic-before-joining',
         'adr/0052-location-out-of-service',
         'adr/0053-announce-slots-stored-under-maintenance',
+        'adr/0054-aisle-access-profile',
       ],
     },
   ],

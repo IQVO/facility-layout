@@ -61,6 +61,11 @@ type aisleResponse struct {
 	Direction    string           `json:"direction"`
 	Status       string           `json:"status"`
 	Centreline   *segmentResponse `json:"centreline,omitempty"`
+	// AccessClass and LevelAccess are the aisle's access profile (ADR 0054),
+	// omitted while none is declared, so an aisle that never declared one
+	// reads as it always did.
+	AccessClass string            `json:"accessClass,omitempty"`
+	LevelAccess map[string]string `json:"levelAccess,omitempty"`
 }
 
 type capacityResponse struct {

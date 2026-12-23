@@ -249,6 +249,9 @@ func WireData(event shared.DomainEvent) (any, error) {
 	if data, ok := slotWireData(env, event); ok {
 		return data, nil
 	}
+	if data, ok := aisleAccessProfileWireData(env, event); ok {
+		return data, nil
+	}
 	switch e := event.(type) {
 	case shared.AisleRegistered:
 		return aisleRegisteredData{env, e.AisleID, e.ZoneID, e.AisleCode, e.SequenceHint, string(e.Direction)}, nil
