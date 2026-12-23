@@ -122,6 +122,11 @@ type aisleLayoutDTO struct {
 	SequenceHint int      `json:"sequenceHint"`
 	Direction    string   `json:"direction"`
 	SlotCodes    []string `json:"slotCodes"`
+	// AccessClass and LevelAccess are the aisle's access profile (ADR 0054):
+	// how its locations are reached, the default class and a per-level map.
+	// Both are omitted while the aisle declares none.
+	AccessClass string            `json:"accessClass,omitempty"`
+	LevelAccess map[string]string `json:"levelAccess,omitempty"`
 }
 
 // travelNodeDTO is one aisle/bay waypoint on a travel route.
@@ -177,12 +182,15 @@ func toSiteLayoutDTO(layout *usecases.SiteLayout) siteLayoutDTO {
 			for _, s := range al.Slots {
 				codes = append(codes, s.Code().String())
 			}
+			accessClass, levelAccess := accessProfileWire(al.Aisle.AccessProfile())
 			z.Aisles = append(z.Aisles, aisleLayoutDTO{
 				AisleID:      al.Aisle.ID(),
 				AisleCode:    al.Aisle.AisleCode(),
 				SequenceHint: al.Aisle.SequenceHint(),
 				Direction:    string(al.Aisle.Direction()),
 				SlotCodes:    codes,
+				AccessClass:  accessClass,
+				LevelAccess:  levelAccess,
 			})
 		}
 		out.Zones = append(out.Zones, z)
