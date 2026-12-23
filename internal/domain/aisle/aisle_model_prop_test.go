@@ -2,6 +2,7 @@ package aisle_test
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -21,12 +22,13 @@ type aisleView struct {
 	Status         shared.Status
 	Active         bool
 	Centreline     shared.Segment
+	Profile        string
 }
 
 func viewOfAisle(a *aisle.Aisle) aisleView {
 	return aisleView{
 		ID: a.ID(), Zone: a.ZoneID(), Code: a.AisleCode(), Hint: a.SequenceHint(), Direction: a.Direction(),
-		Status: a.Status(), Active: a.IsActive(), Centreline: a.Centreline(),
+		Status: a.Status(), Active: a.IsActive(), Centreline: a.Centreline(), Profile: fmt.Sprintf("%v", a.AccessProfile()),
 	}
 }
 
@@ -37,7 +39,34 @@ type aisleHarness struct {
 	fixed      aisleView
 	retired    bool
 	centreline shared.Segment
+	profile    aisle.AccessProfile
 	cov        *modelCoverage
+}
+
+// declareProfile drives DeclareAccessProfile (ADR-0054) against the model: a retired aisle refuses with
+// ErrAisleDecommissioned and keeps its profile; otherwise the profile is replaced, changed reports a real
+// difference, and an empty profile clears.
+func (h *aisleHarness) declareProfile(t *rapid.T) {
+	p := aisle.AccessProfile{}
+	if rapid.IntRange(0, 3).Draw(t, "profileKind") > 0 {
+		p.Default = shared.AccessClass(rapid.SampledFrom(append([]string{""}, accessClassLiterals...)).Draw(t, "profileDefault"))
+		if rapid.Bool().Draw(t, "profileLevels") {
+			p.Levels = levels("01", rapid.SampledFrom(accessClassLiterals).Draw(t, "level01"), "06", rapid.SampledFrom(accessClassLiterals).Draw(t, "level06"))
+		}
+	}
+	changed, err := h.a.DeclareAccessProfile(p)
+	if h.retired {
+		if !errors.Is(err, aisle.ErrAisleDecommissioned) || changed {
+			t.Fatalf("DeclareAccessProfile on a retired aisle: %v, %v", changed, err)
+		}
+		h.cov.action("DeclareAccessProfile/refused")
+		return
+	}
+	if err != nil || changed == h.profile.Equal(p) {
+		t.Fatalf("DeclareAccessProfile(%+v) = %v, %v; model held %+v", p, changed, err, h.profile)
+	}
+	h.cov.action("DeclareAccessProfile/ok")
+	h.profile = p
 }
 
 func propSegment(t *rapid.T, label string) shared.Segment {
@@ -101,6 +130,7 @@ func (h *aisleHarness) decommission(t *rapid.T) {
 func (h *aisleHarness) check(t *rapid.T) {
 	want := h.fixed
 	want.Status, want.Active, want.Centreline = shared.Active, !h.retired, h.centreline
+	want.Profile = fmt.Sprintf("%v", h.profile)
 	if h.retired {
 		want.Status = shared.Decommissioned
 	}
@@ -109,7 +139,8 @@ func (h *aisleHarness) check(t *rapid.T) {
 		t.Fatalf("aisle differs from the model\ngot  %+v\nwant %+v", got, want)
 	}
 	a := h.a
-	restored := aisle.RehydrateAisle(a.ZoneID(), a.AisleCode(), a.SequenceHint(), a.Direction(), a.Status(), a.Centreline())
+	restored := aisle.RehydrateAisle(a.ZoneID(), a.AisleCode(), a.SequenceHint(), a.Direction(), a.Status(), a.Centreline()).
+		WithPersistedAccessProfile(a.AccessProfile())
 	if back := viewOfAisle(restored); !reflect.DeepEqual(back, got) {
 		t.Fatalf("RehydrateAisle(stored aisle) differs\naisle    %+v\nrestored %+v", got, back)
 	}
@@ -129,11 +160,11 @@ func runAisleModel(t *testing.T, cov *modelCoverage) {
 		}
 		h := &aisleHarness{a: a, cov: cov, fixed: aisleView{ID: "WH1-STOR-AMB-A07", Zone: "WH1-STOR-AMB", Code: "A07", Hint: hint, Direction: dir}}
 		h.check(t)
-		t.Repeat(map[string]func(*rapid.T){"SetCentreline": h.setCentreline, "Decommission": h.decommission, "": h.check})
+		t.Repeat(map[string]func(*rapid.T){"SetCentreline": h.setCentreline, "Decommission": h.decommission, "DeclareAccessProfile": h.declareProfile, "": h.check})
 	})
 }
 
-// TestAisleModelProp: over any sequence of SetCentreline and Decommission (legal and illegal), an aisle
+// TestAisleModelProp: over any sequence of SetCentreline, DeclareAccessProfile and Decommission (legal and illegal), an aisle
 // matches the model: a real centreline is recorded and replaces the previous one, the zero segment is refused,
 // a retired aisle refuses a centreline with ErrAisleDecommissioned and a second retirement with
 // ErrAlreadyDecommissioned, a refusal changes nothing, and RehydrateAisle of the stored aisle equals it.
@@ -146,7 +177,7 @@ func TestAisleModelProp(t *testing.T) {
 func TestAisleModelPropCoverage(t *testing.T) {
 	cov := newModelCoverage()
 	runAisleModel(t, cov)
-	cov.require(t, []string{"SetCentreline/ok", "SetCentreline/refused", "Decommission/ok", "Decommission/refused"},
+	cov.require(t, []string{"SetCentreline/ok", "SetCentreline/refused", "Decommission/ok", "Decommission/refused", "DeclareAccessProfile/ok", "DeclareAccessProfile/refused"},
 		[]string{"aisle-Active", "aisle-Decommissioned", "aisle-centreline"})
 }
 
@@ -183,7 +214,7 @@ func TestNewAisleValidationProp(t *testing.T) {
 			}
 			return
 		}
-		wantView := aisleView{ID: zoneID + "-" + code, Zone: zoneID, Code: code, Hint: hint, Direction: dir, Status: shared.Active, Active: true}
+		wantView := aisleView{ID: zoneID + "-" + code, Zone: zoneID, Code: code, Hint: hint, Direction: dir, Status: shared.Active, Active: true, Profile: fmt.Sprintf("%v", aisle.AccessProfile{})}
 		if err != nil || !reflect.DeepEqual(viewOfAisle(a), wantView) {
 			t.Fatalf("NewAisle(%q, %q, %d, %q): %v, %+v", zoneID, code, hint, dir, err, a)
 		}
