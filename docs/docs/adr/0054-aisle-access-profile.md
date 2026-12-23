@@ -121,6 +121,19 @@ the physical world is an aisle plus a level.
    reached; it never refuses a task, a worker or a truck because of it.
    Whether a requirement is enforced is each consumer's per-site choice,
    off until a site opts in.
+10. **The profile has its own write path.** The `aisles` table keeps no
+    version column, and `Save` rewrites every aisle fact, so a profile
+    written by `Save` could be reverted by any update that loaded the aisle
+    before a declaration (a geometry change, for one), and a declaration
+    could revert that update in turn. So the repository gives the profile a
+    method of its own, `SaveAccessProfile`, whose `UPDATE` names only
+    `access_class` and `level_access`, and the `UPDATE` arm of `Save` no
+    longer writes them; a new aisle's `INSERT` still does, `NULL` for the
+    empty profile. `SaveAccessProfile` on an aisle that is not stored is
+    `ports.ErrNotFound` and creates nothing. Two declarations can still race,
+    and the last writer wins: that is sound because a declaration is the
+    whole profile, never a merge, and re-declaring a profile is idempotent.
+    Both adapters pass one shared contract test for this.
 
 **Non-goal.** None of this is a safety function. A class says how a bin is
 usually reached, not that a given truck may be driven into a given aisle.
