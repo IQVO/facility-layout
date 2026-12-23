@@ -126,6 +126,12 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "api-reference/rest/declare-aisle-access-profile",
+          label: "Declare how the levels of an aisle are reached",
+          className: "api-method put",
+        },
+        {
+          type: "doc",
           id: "api-reference/rest/register-cross-aisle",
           label: "Register a connection between two aisles",
           className: "api-method post",

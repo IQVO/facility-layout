@@ -1,0 +1,73 @@
+---
+id: declare-aisle-access-profile
+title: "Declare how the levels of an aisle are reached"
+description: "Declares the aisle's access profile (ADR-0054): a default class (`accessClass`) and a class per level (`levelAccess`, keyed by the exact text of the level segment of a location code). Classes: `FLOOR` (everybody can reach it), `STEP`, `LIFT_LOW`, `LIFT_HIGH`, `VNA`; there is no hierarchy between them. The body is the WHOLE profile: a declaration replaces the previous one, and an empty object `{}` clears it. The aisle must already exist and must not be Decommissioned. When the profile differs from the current one, AisleAccessProfileDeclared is published through the transactional outbox (a clear is announced too, with neither field). Repeating the current profile is an idempotent no-op: 200, no write, no event, so no Idempotency-Key is needed, like the geometry PUTs."
+sidebar_label: "Declare how the levels of an aisle are reached"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "put api-method"
+info_path: docs/api-reference/rest/facility-layout-api
+custom_edit_url: null
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Declare how the levels of an aisle are reached"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"put"}
+  path={"/zones/{zoneId}/aisles/{aisleCode}/access-profile"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Declares the aisle's access profile (ADR-0054): a default class (`accessClass`) and a class per level (`levelAccess`, keyed by the exact text of the level segment of a location code). Classes: `FLOOR` (everybody can reach it), `STEP`, `LIFT_LOW`, `LIFT_HIGH`, `VNA`; there is no hierarchy between them. The body is the WHOLE profile: a declaration replaces the previous one, and an empty object `{}` clears it. The aisle must already exist and must not be Decommissioned. When the profile differs from the current one, AisleAccessProfileDeclared is published through the transactional outbox (a clear is announced too, with neither field). Repeating the current profile is an idempotent no-op: 200, no write, no event, so no Idempotency-Key is needed, like the geometry PUTs.
+
+What a level needs resolves as `levelAccess[level]`, else `accessClass`, else no requirement. This context only publishes the fact; it never refuses a task, a worker or a truck because of it.
+
+An unknown class (the default or a level's value, an empty value included) is 422 `unknown-access-class`; a level key that is not `[A-Z0-9]+`, or more than 64 levels, is 422 `invalid-level-access`. The body is read like every other request body of this API: a property the request schema does not describe is ignored, not refused; a body that cannot be read as one JSON object (empty, not JSON, an array, a property of the wrong type) is 400 `malformed-request-body`.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./declare-aisle-access-profile.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./declare-aisle-access-profile.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./declare-aisle-access-profile.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      
