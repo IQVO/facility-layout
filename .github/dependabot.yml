@@ -63,6 +63,10 @@ updates:
   # unnoticed for this reason before this ecosystem was added).
   - package-ecosystem: "npm"
     directory: "/docs"
+    # sass 2 cannot install: docusaurus-plugin-sass (all releases) peers sass ^1.30.0.
+    ignore:
+      - dependency-name: "sass"
+        update-types: ["version-update:semver-major"]
     schedule:
       interval: "weekly"
       day: "monday"
