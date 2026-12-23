@@ -117,7 +117,7 @@ started to duplicate a neighbour.
 | Facility layout | `usecases.SiteLayout` from `GetSiteLayout` | The read model is built per site. |
 | Geometry | `shared.Point3D`, `Dimensions`, `Segment`, `Rect` | Four value objects, no umbrella type. |
 | Functional location | no type — a `LocationSlot` whose `Role()` is not `Storage` | Role is data on the slot, not a subtype. |
-| Classification | no type — `usecases.GetLocationClassification` | Always derived from the slot's Zone, never stored. |
+| Classification | no type — `usecases.GetLocationClassification` | Always derived, never stored: the slot's Zone (hazmat, temperature class) and, resolved for the slot's level, its Aisle's access class (ADR-0054). |
 | Waypoint | `travel.Node` | Generic graph vocabulary in the pure-domain `travel` package. |
 
 Source: `internal/domain/**`, `internal/application/usecases/**`. Part of

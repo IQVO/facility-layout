@@ -96,7 +96,7 @@ cmd/facility-projector/       analytics projector (the only analytical-DB writer
 cmd/facility-reports/         analytics reader (serves /reports/catalog-growth)
 internal/
   domain/                     pure business logic; imports nothing but stdlib and itself
-    shared/                   LocationCode, Capacity, geometry values, enums, the 18 events
+    shared/                   LocationCode, Capacity, geometry values, enums, the 19 events
     site/  zone/  aisle/      the structural aggregates (aisle/ also holds CrossAisle)
     placement/                LocationType, LocationRole, PlacementRule, RuleSet evaluation
     slot/                     LocationSlot — the coded leaf aggregate — and its functional attributes
@@ -134,7 +134,7 @@ into its sibling, or if `ports` grows a concrete type.
 |---|---|
 | **Site** | A physical facility/building. Root of the hierarchy. |
 | **Zone** | A behavioral classification scoped to a Site, bundling the Area+Zone segments. Carries `TemperatureClass` (Ambient/Chilled/Frozen) and a `Hazmat` flag. Every `PlacementRule` is keyed by it. |
-| **Aisle** | A physical corridor scoped to a Zone. Carries a `SequenceHint` (walk-order position — the concrete travel-distance input the WES tier needs) and a `Direction` (OneWay/TwoWay). |
+| **Aisle** | A physical corridor scoped to a Zone. Carries a `SequenceHint` (walk-order position — the concrete travel-distance input the WES tier needs) and a `Direction` (OneWay/TwoWay), and may declare an access profile (default `accessClass` plus a class per level, ADR-0054). |
 | **LocationType** | A reusable classification of slot shape/kind (`PalletRack`, `Shelf`, `ToteWall`, `BulkFloor`, `Staging`, `Amnesty`) with a default capacity envelope and a `LocationRole`. |
 | **LocationRole** | What a location is *for* (ADR-0016): `Storage` (default), `Dock`, `Yard`, `WorkCenter`, `Drop`, `Staging`, `QC`, `Consolidation`, `Shipping`. Capacity is required only for `Storage`/`Staging`/`Drop`/`Consolidation`. A `Dock` slot carries a `dockFlow` (`Inbound`/`Outbound`/`Both`); a `WorkCenter` slot carries `activities` (`Pack`, `Sort`, `QC`, `VAS`, `Deconsolidate`, `Receive`, `Kit`). |
 | **LocationSlot** | The coded leaf aggregate. Its identity **is** its `LocationCode`. Has a LocationType (and so a role), a capacity envelope, optional physical geometry, an optional handling unit (`EACH`/`CASE`/`PALLET`, ADR-0040), an optional GS1 `gln` and, on a Yard slot, an optional `spotKind` (ADR-0045), and a Status (`Active`/`UnderMaintenance`/`Decommissioned`). |
@@ -172,13 +172,13 @@ an `outOfService` period) and returned with
 ## Domain events (Published Language)
 
 `SiteRegistered`, `SiteCapabilityChanged`, `SiteRoleChanged`, `ZoneRegistered`,
-`ZoneTrafficModeDeclared`, `AisleRegistered`, `LocationTypeRegistered`, `PlacementRuleDefined`,
+`ZoneTrafficModeDeclared`, `AisleRegistered`, `AisleAccessProfileDeclared`, `LocationTypeRegistered`, `PlacementRuleDefined`,
 `LocationSlotRegistered`, `LocationSlotDecommissioned`, `FacilityLayoutImported`,
 `LocationSlotHandlingUnitDeclared`, `LocationSlotTakenOutOfService`,
 `LocationSlotReturnedToService`, `LocationGeometryUpdated`,
 `AisleGeometryUpdated`, `FixedStructureRegistered`, `CrossAisleRegistered`.
 
-All eighteen are published (through the transactional outbox) to
+All nineteen are published (through the transactional outbox) to
 `warehouse.facility.events` (specified in `apis/asyncapi.yaml`) and to
 `warehouse.facility.analytics`. `inventory-storage` consumes
 `ZoneRegistered`, `LocationSlotRegistered` and `LocationSlotDecommissioned`
@@ -478,6 +478,7 @@ different body is a new request). Missing the header is `400` `idempotency-key-r
 | `PUT` | `/locations/{locationCode}/handling-unit` | DeclareLocationHandlingUnit (`EACH`/`CASE`/`PALLET`, ADR-0040) | `200` |
 | `PUT` | `/zones/{zoneId}/traffic-mode` | DeclareZoneTrafficMode (`PEDESTRIAN`/`ROBOT_ONLY`/`SHARED`, ADR-0049) | `200` |
 | `PUT` | `/zones/{zoneId}/aisles/{aisleCode}/geometry` | SetAisleGeometry (travel centreline) | `200` |
+| `PUT` | `/zones/{zoneId}/aisles/{aisleCode}/access-profile` | DeclareAisleAccessProfile (default `accessClass` and a class per level, `{}` clears, ADR-0054) | `200` |
 | `POST` | `/zones/{zoneId}/cross-aisles` | RegisterCrossAisle | `201` |
 | `GET` | `/zones/{zoneId}/cross-aisles` | List a zone's cross-aisles | `200` |
 | `POST` | `/sites/{siteCode}/structures` | RegisterFixedStructure | `201` + `Location` |
@@ -495,9 +496,9 @@ points at something that actually has a representation — a `Location` with no
 |---|---|---|
 | `GET` | `/sites/{siteCode}/layout` | Full nested structure: zones → aisles → slots, pre-ordered for rendering |
 | `GET` | `/sites/{siteCode}/layout?format=svg` | The same data rendered server-side as an SVG floor plan |
-| `GET` | `/zones/{zoneId}/grid` | One zone as an explicit 2D matrix: rows = Level, columns = (Aisle, Bay) in walk order |
+| `GET` | `/zones/{zoneId}/grid` | One zone as an explicit 2D matrix: rows = Level, columns = (Aisle, Bay) in walk order; a column carries its aisle's optional `accessClass` / `levelAccess` (ADR-0054) |
 | `GET` | `/sites/{siteCode}/locations?role=` | Every slot at a site with one `LocationRole` (e.g. all `Dock` doors) |
-| `GET` | `/locations/{locationCode}/classification` | The slot's resolved `hazmat` / `temperatureClass` (ADR-0008) |
+| `GET` | `/locations/{locationCode}/classification` | The slot's resolved `hazmat` / `temperatureClass` (ADR-0008) and, when its aisle declares one for the slot's level, the resolved `accessClass` (ADR-0054) |
 | `GET` | `/zones/{zoneId}/travel-graph` | The zone's travel graph: aisle/bay waypoints and metre-weighted edges |
 | `GET` | `/distance?from=&to=` | Shortest travel distance between two slots: `{metresM, estimated, route}` — routed over the zone's travel graph within a zone; across zones a straight-line estimate (`estimated: true`) only when both slots have position geometry, else `422 no-route-between-zones` |
 | `GET` | `/healthz` | Liveness |
@@ -874,7 +875,7 @@ Content-Type: application/problem+json
 `apis/openapi.yaml` (OpenAPI 3.0.3) documents every route with full
 request/response schemas, a shared `Problem` component, and real
 domain-grounded examples. `apis/asyncapi.yaml` (AsyncAPI 2.6.0) specifies the
-`warehouse.facility.events` topic, its CloudEvents 1.0 envelope (ADR-0024) and all eighteen messages. The
+`warehouse.facility.events` topic, its CloudEvents 1.0 envelope (ADR-0024) and all nineteen messages. The
 OpenAPI document is linted in CI:
 
 ```sh
@@ -1032,7 +1033,8 @@ Two skills, both reads (the MCP surface has no write, so the agent has none),
 called as a `SendMessage` data part `{"skill": "<id>", "arguments": {...}}`:
 
 - `site_layout`: `{siteCode}` returns the site's zones, aisles (walk order) and
-  slot codes, plus its fixed structures. Like the MCP zone reads, each zone carries
+  slot codes, plus its fixed structures. Each aisle carries its optional
+  `accessClass` and `levelAccess` (ADR-0054), omitted when it declares none. Like the MCP zone reads, each zone carries
   an optional `trafficMode` (`ROBOT_ONLY` or `SHARED`) when it is not `PEDESTRIAN`
   ([ADR-0049](docs/docs/adr/0049-zone-traffic-mode.md)); neither surface has a
   tool or skill to declare it — that is the REST command's job.
