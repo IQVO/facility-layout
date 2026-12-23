@@ -65,11 +65,11 @@ func (r *AisleRepo) Create(ctx context.Context, a *aisle.Aisle) error {
 	return nil
 }
 
-// Save upserts the aisle. Like the zone's traffic mode, the access profile
-// (ADR-0054) is a full-state column pair written by the same unguarded upsert
-// as every other aisle column: aisles carry no version, so two writers that
-// loaded the same row resolve last-writer-wins, and a declaration is the whole
-// profile, never a merge.
+// Save upserts the aisle's own facts. The access profile (ADR-0054) is
+// written only by the INSERT arm, for an aisle that does not exist yet; the
+// UPDATE arm leaves access_class and level_access alone, because the profile
+// has its own write path (SaveAccessProfile) and an update that loaded the
+// aisle before a declaration must never revert it. Aisles carry no version.
 func (r *AisleRepo) Save(ctx context.Context, a *aisle.Aisle) error {
 	centreline := a.Centreline()
 	accessClass, levelAccess, err := accessProfileColumns(a.AccessProfile())
@@ -93,14 +93,35 @@ func (r *AisleRepo) Save(ctx context.Context, a *aisle.Aisle) error {
 			centreline_start_z_m = EXCLUDED.centreline_start_z_m,
 			centreline_end_x_m = EXCLUDED.centreline_end_x_m,
 			centreline_end_y_m = EXCLUDED.centreline_end_y_m,
-			centreline_end_z_m = EXCLUDED.centreline_end_z_m,
-			access_class = EXCLUDED.access_class,
-			level_access = EXCLUDED.level_access
+			centreline_end_z_m = EXCLUDED.centreline_end_z_m
 	`, a.ID(), a.ZoneID(), a.AisleCode(), a.SequenceHint(), string(a.Direction()), string(a.Status()),
 		nullableSegmentStartX(centreline), nullableSegmentStartY(centreline), nullableSegmentStartZ(centreline),
 		nullableSegmentEndX(centreline), nullableSegmentEndY(centreline), nullableSegmentEndZ(centreline),
 		accessClass, levelAccess)
 	return err
+}
+
+// SaveAccessProfile replaces the stored access profile of the aisle and
+// nothing else (ADR-0054): the UPDATE names only the two profile columns, so
+// it cannot revert a geometry or status written since the caller loaded the
+// aisle, and Save cannot revert it. ports.ErrNotFound when no row matches;
+// it never creates one. Two racing declarations are last-writer-wins, which
+// is sound because each carries the whole profile.
+func (r *AisleRepo) SaveAccessProfile(ctx context.Context, a *aisle.Aisle) error {
+	accessClass, levelAccess, err := accessProfileColumns(a.AccessProfile())
+	if err != nil {
+		return err
+	}
+	tag, err := querierFrom(ctx, r.pool).Exec(ctx, `
+		UPDATE aisles SET access_class = $2, level_access = $3 WHERE id = $1
+	`, a.ID(), accessClass, levelAccess)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ports.ErrNotFound
+	}
+	return nil
 }
 
 // FindByID returns the aisle, or (nil, nil) when it does not exist.

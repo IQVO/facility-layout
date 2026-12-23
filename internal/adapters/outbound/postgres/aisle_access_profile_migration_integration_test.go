@@ -69,7 +69,7 @@ func TestMigration0018_OldAislesReadAsTheZeroProfileAndDownReverts(t *testing.T)
 	if _, err := a01.DeclareAccessProfile(aisle.AccessProfile{Default: shared.AccessClassVNA}); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.Save(ctx, a01); err != nil {
+	if err := repo.SaveAccessProfile(ctx, a01); err != nil {
 		t.Fatalf("save profile on an upgraded row: %v", err)
 	}
 	if got, err := repo.FindByID(ctx, a01.ID()); err != nil || got.AccessProfile().Default != shared.AccessClassVNA || got.Centreline().IsZero() {

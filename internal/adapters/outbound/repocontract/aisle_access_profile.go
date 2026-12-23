@@ -41,7 +41,9 @@ var (
 // FindByID and ListByZone; an empty profile clears; a nil and an empty level
 // map are the same; a row written before the profile existed reads as the
 // zero profile; the other aisle fields survive; stored state is isolated from
-// the caller's aggregate.
+// the caller's aggregate. The profile has its own write path
+// (SaveAccessProfile): an ordinary Save of an existing aisle never writes it,
+// and SaveAccessProfile writes nothing else (ADR-0054 decision 10).
 func AisleAccessProfile(t *testing.T, newRepo AisleFactory, legacy LegacyAisleWriter) {
 	t.Helper()
 	for _, c := range []struct {
@@ -61,6 +63,11 @@ func AisleAccessProfile(t *testing.T, newRepo AisleFactory, legacy LegacyAisleWr
 		{"profiles belong to their own aisle", caseOwnAisleOnly},
 		{"saving other changes keeps the profile and the other fields", caseOtherFieldsSurvive},
 		{"stored state is isolated from the caller's aggregate", caseIsolation},
+		{"Save of an existing aisle never writes the profile", caseSaveLeavesProfileAlone},
+		{"a stale geometry Save after a declaration keeps the profile", caseGeometryAfterDeclare},
+		{"a declaration after a geometry update keeps the geometry", caseDeclareAfterGeometry},
+		{"SaveAccessProfile on a missing aisle is not found", caseProfileOfMissingAisle},
+		{"Save of a new aisle inserts its profile", caseInsertWritesProfile},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.run(t, newRepo) })
 	}
@@ -113,7 +120,7 @@ func caseEmptyClears(t *testing.T, newRepo AisleFactory) {
 	mustSave(t, repo, a)
 	loaded := mustFind(t, repo, a.ID())
 	declare(t, loaded, aisle.AccessProfile{})
-	mustSave(t, repo, loaded)
+	mustSaveProfile(t, repo, loaded)
 	assertProfile(t, mustFind(t, repo, a.ID()), aisle.AccessProfile{})
 	assertProfile(t, mustListOne(t, repo, zoneID), aisle.AccessProfile{})
 }
@@ -129,7 +136,7 @@ func caseNilEqualsEmptyMap(t *testing.T, newRepo AisleFactory) {
 			mustSave(t, repo, a)
 			assertProfile(t, mustFind(t, repo, a.ID()), defaultOnlyProfile)
 			a.WithPersistedAccessProfile(aisle.AccessProfile{Levels: levels})
-			mustSave(t, repo, a)
+			mustSaveProfile(t, repo, a)
 			assertProfile(t, mustFind(t, repo, a.ID()), aisle.AccessProfile{})
 		})
 	}
@@ -142,7 +149,7 @@ func caseReplaceWhole(t *testing.T, newRepo AisleFactory) {
 	mustSave(t, repo, a)
 	loaded := mustFind(t, repo, a.ID())
 	declare(t, loaded, levelsOnlyProfile)
-	mustSave(t, repo, loaded)
+	mustSaveProfile(t, repo, loaded)
 	assertProfile(t, mustFind(t, repo, a.ID()), levelsOnlyProfile)
 }
 

@@ -109,7 +109,7 @@ func TestPostgresAisleAccessProfileStorage(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if err := repo.Save(ctx, a); err != nil {
+		if err := repo.SaveAccessProfile(ctx, a); err != nil {
 			t.Fatal(err)
 		}
 		class, levels := read()
@@ -121,7 +121,7 @@ func TestPostgresAisleAccessProfileStorage(t *testing.T) {
 		if _, err := a.DeclareAccessProfile(aisle.AccessProfile{Levels: map[string]shared.AccessClass{}}); err != nil {
 			t.Fatal(err)
 		}
-		if err := repo.Save(ctx, a); err != nil {
+		if err := repo.SaveAccessProfile(ctx, a); err != nil {
 			t.Fatal(err)
 		}
 		if class, levels := read(); class != nil || levels != nil {
