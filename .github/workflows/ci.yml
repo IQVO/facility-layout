@@ -30,7 +30,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false          # golangci-lint-action manages its own cache
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.14.0
           args: --timeout=5m
@@ -68,7 +68,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false          # golangci-lint-action manages its own cache
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+      - uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.14.0
           args: --timeout=5m --enable-only gocyclo,gocognit,cyclop,funlen,nestif
@@ -102,13 +102,13 @@ jobs:
           cache: false          # golangci-lint-action manages its own cache
       - name: file length of the Go files this PR adds or touches (blocking)
         if: github.event_name == 'pull_request' && github.base_ref == 'develop'
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.14.0
           args: --timeout=5m --enable-only revive --new-from-merge-base=origin/develop --whole-files
       - name: file length backlog (informational)
         if: github.event_name != 'pull_request' || github.base_ref != 'develop'
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           version: v2.14.0
           args: --timeout=5m --enable-only revive --issues-exit-code=0
