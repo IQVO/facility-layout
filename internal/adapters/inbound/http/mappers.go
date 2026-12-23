@@ -108,15 +108,22 @@ func toAisleResponse(a *aisle.Aisle) aisleResponse {
 			End:   toPoint3DResponse(centreline.End()),
 		}
 	}
-	profile := a.AccessProfile()
-	out.AccessClass = string(profile.Default)
+	out.AccessClass, out.LevelAccess = accessProfileWire(a.AccessProfile())
+	return out
+}
+
+// accessProfileWire is the wire form of an access profile (ADR 0054): the
+// default class and the level map, each "" / nil — omitted — when the
+// profile declares none, so a surface for an aisle that never declared one
+// serialises exactly as it did before the profile existed.
+func accessProfileWire(profile aisle.AccessProfile) (accessClass string, levelAccess map[string]string) {
 	if len(profile.Levels) > 0 {
-		out.LevelAccess = make(map[string]string, len(profile.Levels))
+		levelAccess = make(map[string]string, len(profile.Levels))
 		for level, class := range profile.Levels {
-			out.LevelAccess[level] = string(class)
+			levelAccess[level] = string(class)
 		}
 	}
-	return out
+	return string(profile.Default), levelAccess
 }
 
 // toPoint3DResponse maps a domain Point3D to its response DTO.
@@ -209,10 +216,11 @@ func activityStringsHTTP(activities []slot.Activity) []string {
 	return out
 }
 
-func toLocationClassificationResponse(z *zone.Zone) locationClassificationResponse {
+func toLocationClassificationResponse(c *usecases.LocationClassification) locationClassificationResponse {
 	return locationClassificationResponse{
-		Hazmat:           z.Hazmat(),
-		TemperatureClass: string(z.TemperatureClass()),
+		Hazmat:           c.Zone.Hazmat(),
+		TemperatureClass: string(c.Zone.TemperatureClass()),
+		AccessClass:      string(c.AccessClass),
 	}
 }
 

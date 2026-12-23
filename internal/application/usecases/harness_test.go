@@ -101,7 +101,7 @@ func newHarness(t *testing.T) *harness {
 		Metrics: h.metrics, GLNs: h.glns,
 	}
 	h.getSlot = &usecases.GetLocationSlot{Slots: h.slots}
-	h.getLocationClassification = &usecases.GetLocationClassification{Slots: h.slots, Zones: h.zones}
+	h.getLocationClassification = &usecases.GetLocationClassification{Slots: h.slots, Zones: h.zones, Aisles: h.aisles}
 	h.decommissionSlot = &usecases.DecommissionLocationSlot{Slots: h.slots, Events: h.publisher, Clock: h.clock}
 	h.importLayout = &usecases.ImportFacilityLayout{
 		Sites: h.sites, Zones: h.zones, Aisles: h.aisles, Slots: h.slots,

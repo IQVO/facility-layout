@@ -85,25 +85,39 @@ func (uc *GetPlacementRule) Execute(ctx context.Context, id string) (placement.P
 	return *rule, nil
 }
 
-// GetLocationClassification resolves a LocationSlot's LocationCode to its
-// parent Zone and returns that Zone's Hazmat/TemperatureClass attributes —
-// the cheap, denormalized read a cross-context caller (e.g.
-// inventory-storage validating a classified SKU's stow target) needs
-// without duplicating Zone data of its own. This context remains the
-// source of truth for those attributes; this use case only joins a slot to
-// its zone, exactly the same FindByCode -> FindByID(ZoneID) resolution
-// RegisterLocationSlot's chain-of-custody check performs, composed from
-// the same two ports rather than a new query path.
-type GetLocationClassification struct {
-	Slots ports.SlotRepo
-	Zones ports.ZoneRepo
+// LocationClassification is the answer of GetLocationClassification: the
+// parent Zone, and the access class that applies to the location (ADR-0054).
+type LocationClassification struct {
+	Zone *zone.Zone
+	// AccessClass is the class resolved for the slot's level, "" when the
+	// aisle declares none for it. FLOOR is reported when declared (it is a
+	// real answer); deriving no capability from it is the consumer's rule.
+	AccessClass shared.AccessClass
 }
 
-// Execute returns the slot's parent Zone, or ErrLocationSlotNotFound if the
-// slot itself does not exist, or ErrZoneNotFound if (in a state that
+// GetLocationClassification resolves a LocationSlot's LocationCode to its
+// parent Zone and returns that Zone's Hazmat/TemperatureClass attributes,
+// plus the access class its Aisle declares for the slot's level (ADR-0054:
+// levelAccess[level] ?? accessClass) — the cheap, denormalized read a
+// cross-context caller (e.g. inventory-storage validating a classified
+// SKU's stow target) needs without duplicating Zone or Aisle data of its
+// own. This context remains the source of truth for those attributes; this
+// use case only joins a slot to its zone and aisle, the same FindByCode ->
+// FindByID(ZoneID) resolution RegisterLocationSlot's chain-of-custody check
+// performs, composed from the same ports rather than a new query path.
+type GetLocationClassification struct {
+	Slots  ports.SlotRepo
+	Zones  ports.ZoneRepo
+	Aisles ports.AisleRepo
+}
+
+// Execute returns the slot's classification, or ErrLocationSlotNotFound if
+// the slot itself does not exist, or ErrZoneNotFound if (in a state that
 // should be unreachable given the chain-of-custody invariant enforced at
-// registration time) its zone cannot be resolved.
-func (uc *GetLocationClassification) Execute(ctx context.Context, code shared.LocationCode) (*zone.Zone, error) {
+// registration time) its zone cannot be resolved. An aisle that cannot be
+// resolved, or that declares nothing for the level, leaves the access class
+// empty: the read never fails because a profile is absent.
+func (uc *GetLocationClassification) Execute(ctx context.Context, code shared.LocationCode) (*LocationClassification, error) {
 	s, err := uc.Slots.FindByCode(ctx, code)
 	if err != nil {
 		return nil, err
@@ -119,7 +133,18 @@ func (uc *GetLocationClassification) Execute(ctx context.Context, code shared.Lo
 	if z == nil {
 		return nil, ErrZoneNotFound
 	}
-	return z, nil
+
+	a, err := uc.Aisles.FindByID(ctx, code.AisleID())
+	if err != nil {
+		return nil, err
+	}
+	out := &LocationClassification{Zone: z}
+	if a != nil {
+		if class, ok := a.AccessProfile().Resolve(code.Level()); ok {
+			out.AccessClass = class
+		}
+	}
+	return out, nil
 }
 
 // ListLocationsByRole reads every LocationSlot at a site whose LocationRole

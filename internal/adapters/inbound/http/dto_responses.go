@@ -167,6 +167,12 @@ type fixedStructureResponse struct {
 type locationClassificationResponse struct {
 	Hazmat           bool   `json:"hazmat"`
 	TemperatureClass string `json:"temperatureClass"`
+	// AccessClass is the class that applies to the location (ADR 0054):
+	// the aisle's levelAccess entry for the slot's level, else its
+	// accessClass. FLOOR is reported when declared. Omitted when the aisle
+	// declares none for the level, so a location whose aisle never
+	// declared a profile reads as it always did.
+	AccessClass string `json:"accessClass,omitempty"`
 }
 
 type importRowResultResponse struct {

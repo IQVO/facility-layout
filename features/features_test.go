@@ -136,7 +136,7 @@ func (w *world) start() {
 			Metrics: metrics,
 		},
 		GetLocationSlot:           &usecases.GetLocationSlot{Slots: slots},
-		GetLocationClassification: &usecases.GetLocationClassification{Slots: slots, Zones: zones},
+		GetLocationClassification: &usecases.GetLocationClassification{Slots: slots, Zones: zones, Aisles: aisles},
 		DecommissionLocationSlot:  &usecases.DecommissionLocationSlot{Slots: slots, Events: publisher, Clock: clock},
 		ImportFacilityLayout: &usecases.ImportFacilityLayout{
 			Sites: sites, Zones: zones, Aisles: aisles, Slots: slots,
