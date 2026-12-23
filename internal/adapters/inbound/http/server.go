@@ -80,12 +80,16 @@ type Server struct {
 	TakeLocationOutOfService    *usecases.TakeLocationOutOfService
 	ReturnLocationToService     *usecases.ReturnLocationToService
 	SetAisleGeometry            *usecases.SetAisleGeometry
-	RegisterFixedStructure      *usecases.RegisterFixedStructure
-	ListFixedStructures         *usecases.ListFixedStructures
-	RegisterCrossAisle          *usecases.RegisterCrossAisle
-	ListCrossAisles             *usecases.ListCrossAisles
-	GetZoneTravelGraph          *usecases.GetZoneTravelGraph
-	EstimateTravelDistance      *usecases.EstimateTravelDistance
+	// DeclareAisleAccessProfile backs PUT
+	// /zones/{zoneId}/aisles/{aisleCode}/access-profile (ADR 0054); the
+	// profile reads back through GetAisle and ListAisles.
+	DeclareAisleAccessProfile *usecases.DeclareAisleAccessProfile
+	RegisterFixedStructure    *usecases.RegisterFixedStructure
+	ListFixedStructures       *usecases.ListFixedStructures
+	RegisterCrossAisle        *usecases.RegisterCrossAisle
+	ListCrossAisles           *usecases.ListCrossAisles
+	GetZoneTravelGraph        *usecases.GetZoneTravelGraph
+	EstimateTravelDistance    *usecases.EstimateTravelDistance
 
 	// IdempotencyPool, when non-nil, wires RequireIdempotencyKey (see
 	// idempotency.go) onto every true resource-creation POST below. A
@@ -262,13 +266,14 @@ func NewRouter(s *Server, logger *slog.Logger, opts ...RouterOption) http.Handle
 }
 
 // mountZoneUpdates mounts the PUT updates on an existing zone: its aisle
-// geometry (ADR-0017) and its traffic mode (ADR-0049). PUTs are naturally
-// idempotent (same body, same state; declaring the mode the zone already
-// has is a no-op), so neither takes an Idempotency-Key, like the slot
-// updates below.
+// geometry (ADR-0017), its traffic mode (ADR-0049) and an aisle's access
+// profile (ADR 0054). PUTs are naturally idempotent (same body, same state;
+// declaring what the zone or aisle already has is a no-op), so none takes an
+// Idempotency-Key, like the slot updates below.
 func (s *Server) mountZoneUpdates(r chi.Router) {
 	r.Put("/{zoneId}/aisles/{aisleCode}/geometry", s.handleSetAisleGeometry)
 	r.Put("/{zoneId}/traffic-mode", s.handleDeclareZoneTrafficMode)
+	r.Put("/{zoneId}/aisles/{aisleCode}/access-profile", s.handleDeclareAisleAccessProfile)
 }
 
 // mountSlotUpdates mounts the PUT updates on an existing slot: geometry

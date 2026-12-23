@@ -40,6 +40,12 @@ to the catalogue by test):
   Idempotency-Key; the body is read like every other route's, through
   `decodeJSON`, and a missing or unknown `trafficMode` is 422
   `unknown-traffic-mode`)
+- `PUT    /zones/{zoneId}/aisles/{aisleCode}/access-profile` -> DeclareAisleAccessProfile
+  (ADR 0054; idempotent by nature — the body is the whole profile, declaring
+  the current one is a no-op and `{}` clears it — so no Idempotency-Key; the
+  body is read through `decodeJSON`; an unknown class is 422
+  `unknown-access-class`, a bad level key or more than 64 levels 422
+  `invalid-level-access`)
 - `POST   /zones/{zoneId}/cross-aisles`                -> RegisterCrossAisle (idem, ADR-0017)
 - `POST   /location-types`                            -> RegisterLocationType (idem)
 - `GET    /location-types`                            -> list location types

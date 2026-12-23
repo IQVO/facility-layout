@@ -73,6 +73,9 @@ func newServer(a adapterSet, clock ports.Clock, locationMetrics ports.LocationMe
 		RegisterAisle: &usecases.RegisterAisle{Zones: a.zones, Aisles: a.aisles, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		GetAisle:      &usecases.GetAisle{Aisles: a.aisles},
 		ListAisles:    &usecases.ListAisles{Zones: a.zones, Aisles: a.aisles},
+		DeclareAisleAccessProfile: &usecases.DeclareAisleAccessProfile{
+			Zones: a.zones, Aisles: a.aisles, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork,
+		},
 
 		RegisterLocationType: &usecases.RegisterLocationType{LocationTypes: a.locationTypes, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		GetLocationType:      &usecases.GetLocationType{LocationTypes: a.locationTypes},

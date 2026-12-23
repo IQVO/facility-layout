@@ -99,6 +99,8 @@ var errorCatalog = []errorEntry{
 	{shared.ErrUnknownDirection, "unknown-direction"},
 	{shared.ErrUnknownHandlingUnit, "unknown-handling-unit"},
 	{shared.ErrUnknownTrafficMode, "unknown-traffic-mode"},
+	{shared.ErrUnknownAccessClass, "unknown-access-class"},
+	{aisle.ErrInvalidLevelAccess, "invalid-level-access"},
 	{shared.ErrUnknownOutOfServiceReason, "unknown-out-of-service-reason"},
 	{shared.ErrExpectedBackNotAfterNow, "expected-back-not-after-now"},
 	{slot.ErrAlreadyOutOfService, "already-out-of-service"},

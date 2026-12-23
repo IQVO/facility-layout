@@ -104,6 +104,17 @@ type declareTrafficModeRequest struct {
 	TrafficMode string `json:"trafficMode"`
 }
 
+// declareAccessProfileRequest is the body of
+// PUT /zones/{zoneId}/aisles/{aisleCode}/access-profile (ADR 0054): the whole
+// profile, both parts optional, so an empty object clears it. Classes and
+// level keys are validated by the domain. The route reads its body through
+// decodeJSON like every other route, so a property the schema does not
+// describe is ignored, not refused.
+type declareAccessProfileRequest struct {
+	AccessClass string            `json:"accessClass"`
+	LevelAccess map[string]string `json:"levelAccess"`
+}
+
 type importRowRequest struct {
 	SiteCode         string           `json:"siteCode"`
 	SiteName         string           `json:"siteName,omitempty"`

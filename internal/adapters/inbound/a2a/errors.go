@@ -103,6 +103,8 @@ var errorCategories = []errorCategory{
 	{shared.ErrUnknownDirection, http.StatusUnprocessableEntity, problemInfo{"unknown-direction", "Unknown aisle direction"}},
 	{shared.ErrUnknownHandlingUnit, http.StatusUnprocessableEntity, problemInfo{"unknown-handling-unit", "Handling unit must be one of EACH, CASE, PALLET"}},
 	{shared.ErrUnknownTrafficMode, http.StatusUnprocessableEntity, problemInfo{"unknown-traffic-mode", "Traffic mode must be one of PEDESTRIAN, ROBOT_ONLY, SHARED"}},
+	{shared.ErrUnknownAccessClass, http.StatusUnprocessableEntity, problemInfo{"unknown-access-class", "Access class must be one of FLOOR, STEP, LIFT_LOW, LIFT_HIGH, VNA"}},
+	{aisle.ErrInvalidLevelAccess, http.StatusUnprocessableEntity, problemInfo{"invalid-level-access", "Access profile levels must be [A-Z0-9]+ keys, at most 64 of them"}},
 	{shared.ErrUnknownOutOfServiceReason, http.StatusUnprocessableEntity, problemInfo{"unknown-out-of-service-reason", "Out-of-service reason must be one of REPAIR, CLEANING, DAMAGE, INSPECTION, OTHER"}},
 	{shared.ErrExpectedBackNotAfterNow, http.StatusUnprocessableEntity, problemInfo{"expected-back-not-after-now", "expectedBackAt must be in the future"}},
 	{slot.ErrAlreadyOutOfService, http.StatusConflict, problemInfo{"already-out-of-service", "The location is already out of service"}},
