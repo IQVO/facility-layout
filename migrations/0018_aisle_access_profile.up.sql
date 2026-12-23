@@ -12,9 +12,10 @@
 -- values inside the JSON are validated by the domain on write and by the
 -- repository on read.
 --
--- There is no version column: a declaration is a full replacement saved with
--- the same unguarded upsert as the zone's traffic mode (0015), so the last
--- writer wins.
+-- There is no version column: a declaration is a full replacement written by
+-- its own statement (SaveAccessProfile), which touches only these two
+-- columns, so no other aisle write can revert it and the last of two
+-- declarations wins.
 ALTER TABLE aisles
     ADD COLUMN access_class TEXT,
     ADD COLUMN level_access JSONB,
