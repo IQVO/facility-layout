@@ -104,6 +104,7 @@ flowchart LR
         out7["task-interleaving<br/>(layout copy + geometry)"]:::ctx
         out8["dock-scheduling,<br/>yard-management<br/>(dock doors, yard spots)"]:::ctx
         out9["outbound-shipping<br/>(layout copy)"]:::ctx
+        out10["fulfillment-execution<br/>(aisle access copy)"]:::ctx
     end
     BC ==>|"evt - Kafka<br/>warehouse.facility.events<br/>ZoneRegistered,<br/>LocationSlotRegistered,<br/>LocationSlotDecommissioned"| out0
     BC ==>|"evt - Kafka<br/>warehouse.facility.events<br/>LocationSlotRegistered,<br/>LocationSlotDecommissioned"| out1
@@ -115,6 +116,7 @@ flowchart LR
     BC ==>|"evt - Kafka<br/>warehouse.facility.events<br/>ZoneRegistered,<br/>LocationSlotRegistered,<br/>LocationSlotDecommissioned,<br/>LocationGeometryUpdated"| out7
     BC ==>|"evt - Kafka<br/>warehouse.facility.events<br/>ZoneRegistered,<br/>LocationSlotRegistered,<br/>LocationSlotDecommissioned"| out8
     BC ==>|"evt - Kafka<br/>warehouse.facility.events<br/>ZoneRegistered,<br/>LocationSlotRegistered"| out9
+    BC ==>|"evt - Kafka<br/>warehouse.facility.events<br/>AisleAccessProfileDeclared,<br/>LocationSlotRegistered,<br/>LocationSlotHandlingUnitDeclared,<br/>LocationSlotDecommissioned"| out10
     linkStyle 0 stroke:#e8590c,stroke-width:2.5px
     linkStyle 1 stroke:#e8590c,stroke-width:2.5px
     linkStyle 2 stroke:#e8590c,stroke-width:2.5px
@@ -125,6 +127,7 @@ flowchart LR
     linkStyle 7 stroke:#e8590c,stroke-width:2.5px
     linkStyle 8 stroke:#e8590c,stroke-width:2.5px
     linkStyle 9 stroke:#e8590c,stroke-width:2.5px
+    linkStyle 10 stroke:#e8590c,stroke-width:2.5px
 ```
 
 Source: the Inbound Communication and Outbound Communication tables of this
@@ -216,7 +219,8 @@ Every domain event goes to **both** topics
 | `network-inventory-planning` (`SiteCapabilityConsumer`) | SiteCapabilityChanged | Event | Kafka `warehouse.facility.events` — `com.warehouse.wms.facility-layout.site.SiteCapabilityChanged` (snake_case payload, ADR 0035) | OHS + PL (U) → Conformist + ACL (D) |
 | own `cmd/facility-projector` | SiteRegistered, ZoneRegistered, AisleRegistered, LocationTypeRegistered, PlacementRuleDefined, LocationSlotRegistered, LocationSlotDecommissioned, FacilityLayoutImported | Event | Kafka `warehouse.facility.analytics` — same `type` strings, `dataschema` `urn:warehouse:facility-layout:analytics:<EventName>:v1` | same context |
 | no consumer yet | SiteRegistered, AisleRegistered, LocationTypeRegistered, PlacementRuleDefined, FacilityLayoutImported, ZoneTrafficModeDeclared | Event | Kafka `warehouse.facility.events` — `...site.SiteRegistered`, `...aisle.AisleRegistered`, `...locationtype.LocationTypeRegistered`, `...placementrule.PlacementRuleDefined`, `...locationslot.FacilityLayoutImported`, `...zone.ZoneTrafficModeDeclared` ([ADR 0049](../adr/0049-zone-traffic-mode.md)) | OHS + PL |
-| no consumer yet | AisleGeometryUpdated, FixedStructureRegistered, CrossAisleRegistered, AisleAccessProfileDeclared | Event | Kafka `warehouse.facility.events` — `...aisle.AisleGeometryUpdated`, `...structure.FixedStructureRegistered`, `...crossaisle.CrossAisleRegistered`, `...aisle.AisleAccessProfileDeclared` ([ADR 0054](../adr/0054-aisle-access-profile.md)) | OHS + PL |
+| no consumer yet | AisleGeometryUpdated, FixedStructureRegistered, CrossAisleRegistered | Event | Kafka `warehouse.facility.events` — `...aisle.AisleGeometryUpdated`, `...structure.FixedStructureRegistered`, `...crossaisle.CrossAisleRegistered` | OHS + PL |
+| `fulfillment-execution` (aisle access copy, read only when its equipment policy is `shadow` or `on`) | AisleAccessProfileDeclared, LocationSlotRegistered, LocationSlotHandlingUnitDeclared, LocationSlotDecommissioned | Event | Kafka `warehouse.facility.events` — `...aisle.AisleAccessProfileDeclared` ([ADR 0054](../adr/0054-aisle-access-profile.md)) and the slot events above | OHS + PL (U) → Conformist + ACL (D) |
 
 This context sends **no** command or query to any other context: there is
 no outbound REST/MCP client in `internal/adapters/outbound/`.
