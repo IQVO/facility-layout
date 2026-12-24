@@ -197,14 +197,14 @@ func (d Deps) registerTools(server *mcp.Server) {
 
 	addTool(server, &mcp.Tool{
 		Name:        "get_site_layout",
-		Description: "Return one site's full drawable structure as a compact nested map: zones -> aisles -> slot codes, with each zone's temperature class and hazmat flag and each aisle's walk-order sequence hint. Use it to answer placement and travel questions for a site. " + toolErrorShape,
+		Description: "Return one site's full drawable structure as a compact nested map: zones -> aisles -> slot codes, with each zone's temperature class and hazmat flag and each aisle's walk-order sequence hint, plus the optional accessClass and levelAccess an aisle declares for how its locations are reached (ADR-0054: a level's own entry wins over accessClass; FLOOR means anyone can reach it; both absent means no requirement). Use it to answer placement and travel questions for a site. " + toolErrorShape,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
 		Meta:        readAuthorityMeta(),
 	}, d.getSiteLayout)
 
 	addTool(server, &mcp.Tool{
 		Name:        "get_zone_grid",
-		Description: "Return one zone's slots as a 2D grid: rows are levels, columns are (aisle, bay) pairs in walk order, each cell holds the location codes at that coordinate. Use it to reason about a single zone's rack layout in detail. " + toolErrorShape,
+		Description: "Return one zone's slots as a 2D grid: rows are levels, columns are (aisle, bay) pairs in walk order, each cell holds the location codes at that coordinate; each column carries its aisle's optional accessClass and levelAccess (ADR-0054, omitted when none). Use it to reason about a single zone's rack layout in detail. " + toolErrorShape,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: readOnly},
 		Meta:        readAuthorityMeta(),
 	}, d.getZoneGrid)

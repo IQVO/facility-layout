@@ -2395,6 +2395,13 @@ paths:
         TemperatureClass) without duplicating Zone data of its own.
 
 
+        It also reports, when the slot's aisle declares one, the resolved
+        `accessClass` (ADR-0054): the aisle's `levelAccess` entry for the
+        slot's level (the sixth segment of the code), else the aisle's
+        `accessClass`. The key is omitted when nothing is declared for that
+        level, and `FLOOR` is reported when declared.
+
+
         This context remains the sole source of truth for these
         attributes — Zone already carries `Hazmat` and `TemperatureClass`;
         this endpoint is the concrete realization of this context's Open
@@ -2414,9 +2421,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LocationClassification"
-              example:
-                hazmat: true
-                temperatureClass: Frozen
+              examples:
+                zoneOnly:
+                  summary: The aisle declares nothing for the level
+                  value:
+                    hazmat: true
+                    temperatureClass: Frozen
+                resolved:
+                  summary: The aisle's profile resolved for the slot's level
+                  value:
+                    hazmat: false
+                    temperatureClass: Ambient
+                    accessClass: LIFT_HIGH
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -3833,6 +3849,17 @@ components:
           example: true
         temperatureClass:
           $ref: "#/components/schemas/TemperatureClass"
+        accessClass:
+          allOf:
+            - $ref: "#/components/schemas/AccessClass"
+          description: >-
+            How the location is reached (ADR-0054), resolved from the slot's
+            aisle: the aisle's `levelAccess` entry for the slot's level
+            (the sixth segment of the code), else its `accessClass`.
+            `FLOOR` is reported when declared; a consumer derives no
+            requirement from it. Omitted when the aisle declares nothing
+            for that level, so a location whose aisle never declared a
+            profile reads exactly as before.
 
     RegisterLocationSlotRequest:
       type: object
@@ -4036,6 +4063,14 @@ components:
           $ref: "#/components/schemas/Direction"
         status:
           $ref: "#/components/schemas/Status"
+        accessClass:
+          allOf:
+            - $ref: "#/components/schemas/AccessClass"
+          description: The aisle's default access class (ADR-0054), when one was declared. Omitted while none is, so an aisle that never declared a profile reads exactly as before.
+        levelAccess:
+          allOf:
+            - $ref: "#/components/schemas/LevelAccess"
+          description: The access class of single levels (ADR-0054), when any was declared. Omitted while none is.
         slots:
           type: array
           description: The aisle's slots, ordered bay → level → position.
@@ -4146,6 +4181,14 @@ components:
           type: integer
           format: int64
           example: 7
+        accessClass:
+          allOf:
+            - $ref: "#/components/schemas/AccessClass"
+          description: The column's aisle's default access class (ADR-0054), repeated on each of the aisle's bay columns. Omitted while the aisle declares none.
+        levelAccess:
+          allOf:
+            - $ref: "#/components/schemas/LevelAccess"
+          description: The column's aisle's access class per level (ADR-0054), repeated on each of the aisle's bay columns. Omitted while the aisle declares none.
 
     GridPosition:
       type: object

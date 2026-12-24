@@ -2,12 +2,12 @@
 id: domain-events
 title: Domain events
 sidebar_label: Domain events
-description: The eighteen past-tense facts this context publishes, their CloudEvents type convention, their payload shapes, and who consumes them.
+description: The nineteen past-tense facts this context publishes, their CloudEvents type convention, their payload shapes, and who consumes them.
 ---
 
 # Domain events
 
-This bounded context emits eighteen past-tense domain events. Together they are
+This bounded context emits nineteen past-tense domain events. Together they are
 its **Published Language** — the vocabulary downstream Conformists key off.
 
 :::info[Published to Kafka, specified in AsyncAPI]
@@ -18,7 +18,7 @@ call, to the separate `warehouse.facility.analytics` topic that feeds the
 [analytical data product](../analytics/catalog-growth-report.md)
 ([ADR 0010](../adr/0010-analytical-data-product.md)). The integration topic,
 its CloudEvents 1.0 envelope
-([ADR 0024](../adr/0024-cloudevents-mandatory-envelope.md)) and all eighteen messages are specified in
+([ADR 0024](../adr/0024-cloudevents-mandatory-envelope.md)) and all nineteen messages are specified in
 [`apis/asyncapi.yaml`](https://github.com/IQVO/facility-layout/blob/main/apis/asyncapi.yaml)
 (AsyncAPI 2.6.0).
 
@@ -56,6 +56,7 @@ com.warehouse.wms.facility-layout.site.SiteRoleChanged
 com.warehouse.wms.facility-layout.zone.ZoneRegistered
 com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared
 com.warehouse.wms.facility-layout.aisle.AisleRegistered
+com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared
 com.warehouse.wms.facility-layout.locationtype.LocationTypeRegistered
 com.warehouse.wms.facility-layout.placementrule.PlacementRuleDefined
 com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered
@@ -101,7 +102,7 @@ Every event embeds the same base, serialized as:
 `time.Now()` inside the domain — which is what makes event timestamps
 deterministic in tests.
 
-## The eighteen events
+## The nineteen events
 
 ### SiteRegistered
 
@@ -198,6 +199,36 @@ A physical corridor was added inside a Zone.
 
 This is the event a travel-path consumer cares about most: `sequenceHint`
 and `direction` are the two structural inputs to walk-order reasoning.
+
+### AisleAccessProfileDeclared
+
+An aisle's access profile (how its levels are reached) was declared, replaced
+or cleared ([ADR 0054](../adr/0054-aisle-access-profile.md)), raised by
+`PUT /zones/{zoneId}/aisles/{aisleCode}/access-profile` (use case
+`DeclareAisleAccessProfile`) once per real change; declaring the profile the
+aisle already has publishes nothing. Keyed by `aisleId` like its
+`AisleRegistered`, so it lands on the aisle's partition after it. A structural
+fact about the racking: nothing is enforced here, a consumer decides what a
+class means for the work it plans.
+
+The event is a **full-state replacement**: a consumer replaces its row for
+`aisleId` with exactly what the event carries, and an event with neither
+`accessClass` nor `levelAccess` means the profile was cleared (delete the row).
+The class of one location is `levelAccess[level] ?? accessClass`, where `level`
+is the sixth segment of its location code; `FLOOR` means anyone can reach it,
+so a consumer derives no requirement from it.
+
+| Field | Type |
+|---|---|
+| `aisleId` | string (`WH1-STOR-AMB-A07`), the same identifier as in `AisleRegistered` |
+| `zoneId` | string |
+| `siteCode` | string |
+| `accessClass` | `FLOOR` \| `STEP` \| `LIFT_LOW` \| `LIFT_HIGH` \| `VNA`: the aisle's default class; omitted when none |
+| `levelAccess` | object: level segment (`01`, `06`; at most 64 keys of `[A-Z0-9]+`) to class; omitted when none |
+| `declaredAt` | string, RFC 3339 instant, equals `occurredAt` |
+
+`AisleRegistered` never carries a profile: an aisle is registered without one
+and declares it after.
 
 ### LocationTypeRegistered
 
@@ -389,6 +420,7 @@ site would need an additive `siteCode` (a contract change) for no benefit
 | `com.warehouse.wms.facility-layout.zone.ZoneRegistered` | `zoneId` | `zoneId` | `RegisterZone`, `ImportFacilityLayout` | `inventory-storage`, `slotting-optimization`, `pick-face-replenishment`, `task-interleaving`, `dock-scheduling`, `yard-management`, `outbound-shipping`, own projector |
 | `com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared` | `zoneId` | `zoneId` | `DeclareZoneTrafficMode` | none yet; own projector ignores it |
 | `com.warehouse.wms.facility-layout.aisle.AisleRegistered` | `aisleId` | `aisleId` | `RegisterAisle`, `ImportFacilityLayout` | own projector |
+| `com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared` | `aisleId` | `aisleId` | `DeclareAisleAccessProfile` | none yet; own projector ignores it |
 | `com.warehouse.wms.facility-layout.locationtype.LocationTypeRegistered` | `locationType` | `locationType` | `RegisterLocationType` | own projector |
 | `com.warehouse.wms.facility-layout.placementrule.PlacementRuleDefined` | `ruleId` | `ruleId` | `DefinePlacementRule` | own projector |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered` | `locationCode` | `locationCode` | `RegisterLocationSlot`, `ImportFacilityLayout` | `inventory-storage`, `warehouse-planning`, `inbound-receiving`, `slotting-optimization`, `pick-face-replenishment`, `task-interleaving`, `dock-scheduling`, `yard-management`, `outbound-shipping`, own projector |
@@ -402,7 +434,7 @@ site would need an additive `siteCode` (a contract change) for no benefit
 | `com.warehouse.wms.facility-layout.structure.FixedStructureRegistered` | `structureId` | `structureId` | `RegisterFixedStructure` | none |
 | `com.warehouse.wms.facility-layout.crossaisle.CrossAisleRegistered` | `zoneId/fromAisle-toAisle@atBay` | `zoneId/fromAisle-toAisle@atBay` | `RegisterCrossAisle` | none |
 
-Source: `internal/domain/shared/events.go`,
+Source: `internal/domain/shared/events.go`, `internal/domain/shared/access_profile_events.go`,
 `internal/adapters/outbound/kafka/publisher.go` (`aggregateKey`,
 `partitionKey`, `SubjectOf`), `internal/adapters/inbound/kafka/analytics_consumer.go`.
 
@@ -417,6 +449,7 @@ Source: `internal/domain/shared/events.go`,
 | `RegisterZone` | `ZoneRegistered` |
 | `DeclareZoneTrafficMode` | `ZoneTrafficModeDeclared` (only when the mode changes) |
 | `RegisterAisle` | `AisleRegistered` |
+| `DeclareAisleAccessProfile` | `AisleAccessProfileDeclared` (only when the profile changes; clearing a profile is a change) |
 | `RegisterLocationType` | `LocationTypeRegistered` |
 | `DefinePlacementRule` | `PlacementRuleDefined` |
 | `RegisterLocationSlot` | `LocationSlotRegistered` |
@@ -471,6 +504,6 @@ the Kafka adapters were a purely additive change.
 No other service consumes either topic today: ten contexts read
 `warehouse.facility.events` (the rows above) and only this repository's
 `facility-projector` reads `warehouse.facility.analytics`. `AisleGeometryUpdated`,
-`FixedStructureRegistered` and `CrossAisleRegistered` are Published Language
-with no consumer yet (`LocationGeometryUpdated` is applied by
+`FixedStructureRegistered`, `CrossAisleRegistered` and `AisleAccessProfileDeclared`
+are Published Language with no consumer yet (`LocationGeometryUpdated` is applied by
 `task-interleaving` only).

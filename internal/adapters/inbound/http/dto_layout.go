@@ -43,6 +43,11 @@ type gridColumnResponse struct {
 	AisleCode    string `json:"aisleCode"`
 	Bay          string `json:"bay"`
 	SequenceHint int    `json:"sequenceHint"`
+	// AccessClass and LevelAccess are the column's aisle's access profile
+	// (ADR 0054), repeated on each of the aisle's bay columns and omitted
+	// while the aisle declares none.
+	AccessClass string            `json:"accessClass,omitempty"`
+	LevelAccess map[string]string `json:"levelAccess,omitempty"`
 }
 
 type gridRowResponse struct {

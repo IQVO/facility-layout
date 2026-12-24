@@ -101,6 +101,11 @@ type aisleLayoutDTO struct {
 	SequenceHint int      `json:"sequenceHint"`
 	Direction    string   `json:"direction"`
 	SlotCodes    []string `json:"slotCodes"`
+	// AccessClass and LevelAccess are the aisle's access profile (ADR 0054):
+	// how its locations are reached, the default class and a per-level map.
+	// Both are omitted while the aisle declares none.
+	AccessClass string            `json:"accessClass,omitempty"`
+	LevelAccess map[string]string `json:"levelAccess,omitempty"`
 }
 
 // zoneGridDTO is the compact projection of one Zone's drawable grid, returned
@@ -123,6 +128,11 @@ type gridColumnDTO struct {
 	AisleCode    string `json:"aisleCode"`
 	Bay          string `json:"bay"`
 	SequenceHint int    `json:"sequenceHint"`
+	// AccessClass and LevelAccess are the column's aisle's access profile (ADR 0054):
+	// how its locations are reached, the default class and a per-level map.
+	// Both are omitted while the aisle declares none.
+	AccessClass string            `json:"accessClass,omitempty"`
+	LevelAccess map[string]string `json:"levelAccess,omitempty"`
 }
 
 // gridRowDTO is one Level of the grid; Cells is index-aligned with Columns.
@@ -221,12 +231,15 @@ func toSiteLayoutDTO(layout *usecases.SiteLayout) siteLayoutDTO {
 			Aisles:           make([]aisleLayoutDTO, 0, len(zl.Aisles)),
 		}
 		for _, al := range zl.Aisles {
+			accessClass, levelAccess := accessProfileWire(al.Aisle.AccessProfile())
 			z.Aisles = append(z.Aisles, aisleLayoutDTO{
 				AisleID:      al.Aisle.ID(),
 				AisleCode:    al.Aisle.AisleCode(),
 				SequenceHint: al.Aisle.SequenceHint(),
 				Direction:    string(al.Aisle.Direction()),
 				SlotCodes:    slotCodes(al.Slots),
+				AccessClass:  accessClass,
+				LevelAccess:  levelAccess,
 			})
 		}
 		out.Zones = append(out.Zones, z)
@@ -244,11 +257,14 @@ func toZoneGridDTO(grid *usecases.ZoneGrid) zoneGridDTO {
 		Rows:        make([]gridRowDTO, 0, len(grid.Rows)),
 	}
 	for _, c := range grid.Columns {
+		accessClass, levelAccess := accessProfileWire(c.AccessProfile)
 		out.Columns = append(out.Columns, gridColumnDTO{
 			AisleID:      c.AisleID,
 			AisleCode:    c.AisleCode,
 			Bay:          c.Bay,
 			SequenceHint: c.SequenceHint,
+			AccessClass:  accessClass,
+			LevelAccess:  levelAccess,
 		})
 	}
 	for _, r := range grid.Rows {

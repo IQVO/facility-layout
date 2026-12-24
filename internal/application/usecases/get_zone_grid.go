@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/claudioed/facility-layout/internal/application/ports"
+	"github.com/claudioed/facility-layout/internal/domain/aisle"
 	"github.com/claudioed/facility-layout/internal/domain/slot"
 	"github.com/claudioed/facility-layout/internal/domain/zone"
 )
@@ -27,6 +28,9 @@ type GridColumn struct {
 	AisleCode    string
 	Bay          string
 	SequenceHint int
+	// AccessProfile is a copy of the aisle's access profile (ADR-0054);
+	// the zero profile when the aisle declares none.
+	AccessProfile aisle.AccessProfile
 }
 
 // GridRow is one Level of the grid. Cells is index-aligned with the grid's
@@ -95,10 +99,11 @@ func (uc *GetZoneGrid) Execute(ctx context.Context, zoneID string) (*ZoneGrid, e
 		bays := sortedKeys(baysByAisle[a.AisleCode()])
 		for _, bay := range bays {
 			grid.Columns = append(grid.Columns, GridColumn{
-				AisleID:      a.ID(),
-				AisleCode:    a.AisleCode(),
-				Bay:          bay,
-				SequenceHint: a.SequenceHint(),
+				AisleID:       a.ID(),
+				AisleCode:     a.AisleCode(),
+				Bay:           bay,
+				SequenceHint:  a.SequenceHint(),
+				AccessProfile: a.AccessProfile(),
 			})
 		}
 	}

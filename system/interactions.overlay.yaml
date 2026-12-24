@@ -220,6 +220,40 @@ interactions:
       criticality: best-effort
       onFailure: outbox-retry
 
+  # --- DeclareAisleAccessProfile / AisleAccessProfileDeclared
+  - id: declare-aisle-access-profile-publish-aisle-access-profile-declared
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      effect: write
+      event: { channel: warehouse.facility.events, type: com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared }
+    business:
+      capability: facility.zone-layout
+      process: aisle-access-profile-declaration
+      useCase: DeclareAisleAccessProfile
+      triggers:
+        - { kind: api, via: rest, ref: declareAisleAccessProfile, actor: human:facility-operator }
+      purpose: Announce an aisle's full access profile (default class and a class per level), or that it was cleared, so a consumer can tell how each level is reached.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: declare-aisle-access-profile-publish-aisle-access-profile-declared-analytics
+    technology: event.publish
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityAnalyticsEvent
+      effect: write
+      event: { channel: warehouse.facility.analytics, type: com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared }
+    business:
+      capability: facility.zone-layout
+      process: aisle-access-profile-declaration
+      useCase: DeclareAisleAccessProfile
+      triggers:
+        - { kind: api, via: rest, ref: declareAisleAccessProfile, actor: human:facility-operator }
+      purpose: Analytics copy of AisleAccessProfileDeclared for the Layout Catalog Growth & Change report and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
   # --- RegisterAisle / AisleRegistered
   - id: register-aisle-publish-aisle-registered
     technology: event.publish

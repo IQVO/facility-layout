@@ -44,7 +44,13 @@ empty or contains characters other than `[A-Z0-9]`.
 - **Aisle** — a physical corridor scoped to a Zone. Carries a
   `SequenceHint` (walk-order position for travel-path optimization — the
   concrete answer to WES's travel-distance input) and a `Direction`
-  (one-way or two-way).
+  (one-way or two-way). It may also declare an access profile (ADR-0054):
+  a default `accessClass` (`FLOOR`, `STEP`, `LIFT_LOW`, `LIFT_HIGH`, `VNA`)
+  and a class per level (`levelAccess`), declared after registration with
+  `PUT /zones/{zoneId}/aisles/{aisleCode}/access-profile`. The class of a
+  location is `levelAccess[level] ?? accessClass`; `FLOOR` means anyone can
+  reach it. Nothing is enforced here: it is a published fact, shown on every
+  aisle read and, resolved for the slot's level, on the classification read.
 - **LocationType** — a reusable classification of physical slot shape/kind
   (`PalletRack`, `Shelf`, `ToteWall`, `BulkFloor`, `Staging`, `Amnesty` —
   `amnesty` is a real domain-reference term: where a damaged/mismatched
@@ -135,7 +141,8 @@ empty or contains characters other than `[A-Z0-9]`.
 ## Domain events (past tense)
 
 SiteRegistered, SiteCapabilityChanged, SiteRoleChanged, ZoneRegistered,
-ZoneTrafficModeDeclared (ADR-0049), AisleRegistered, LocationTypeRegistered,
+ZoneTrafficModeDeclared (ADR-0049), AisleRegistered,
+AisleAccessProfileDeclared (ADR-0054), LocationTypeRegistered,
 PlacementRuleDefined, LocationSlotRegistered, LocationSlotDecommissioned,
 LocationSlotHandlingUnitDeclared (ADR-0040),
 LocationSlotTakenOutOfService and LocationSlotReturnedToService (ADR-0052;
@@ -145,7 +152,7 @@ FacilityLayoutImported (emitted once per bulk import call, carrying a
 count of slots imported — individual `LocationSlotRegistered` events also
 fire per-slot within that same import), and the ADR-0017 geometry events
 LocationGeometryUpdated, AisleGeometryUpdated, FixedStructureRegistered,
-CrossAisleRegistered — eighteen in all, published to
+CrossAisleRegistered — nineteen in all, published to
 `warehouse.facility.events` (`apis/asyncapi.yaml`), always, through the
 transactional outbox (ADR 0039).
 
@@ -206,7 +213,9 @@ On the wire this `type` is the `type` attribute of a mandatory CloudEvents
 14. TakeLocationOutOfService(locationCode, reason, expectedBackAt?) /
     ReturnLocationToService(locationCode) -> Active <-> UnderMaintenance
     with a recorded period (ADR-0052)
+15. DeclareAisleAccessProfile(aisleRef, accessClass?, levelAccess?) -> the
+    whole profile of an aisle, replaced or cleared (ADR-0054)
 
 Plus single-resource/list reads (`GetSite`, `ListSites`, `GetZone`, …,
-`GetLocationClassification`, `ListFixedStructures`) — 39 use-case structs
+`GetLocationClassification`, `ListFixedStructures`) — 43 use-case structs
 with an `Execute` method in `internal/application/usecases/`.

@@ -47,6 +47,7 @@ published to **both** `warehouse.facility.events` and
 | `ChangeSiteTransferCapability` | `PUT /sites/{siteCode}/transfer-capability` (no Idempotency-Key: a repeat is a no-op) | site code, `transferOriginEnabled`, `transferDestinationEnabled` (both required, `missing-transfer-capability-field`) | site exists (`site-not-found`); site active (`site-not-active`); site version check (`concurrent-modification`, ADR-0025 extended by ADR-0035). An identical snapshot after revision 1 saves and publishes nothing. | `SiteCapabilityChanged` with the new per-site `capability_revision` (1, 2, 3, …) |
 | `ChangeSiteRole` | `PUT /sites/{siteCode}/role` (no Idempotency-Key: a repeat is a no-op) | site code, `siteRole` (required; one of the 15 roles, never `UNSPECIFIED`: `invalid-site-role`) | site exists (`site-not-found`); site active (`site-not-active`); site version check (`concurrent-modification`). The current role saves and publishes nothing; the transfer capability is never touched ([ADR-0037](../adr/0037-site-role-and-siterolechanged-cloudevents.md)). | `SiteRoleChanged` (`siteRole`, `previousSiteRole`) |
 | `DeclareZoneTrafficMode` | `PUT /zones/{zoneId}/traffic-mode` (no Idempotency-Key: declaring the current mode is a no-op) | zone id, `trafficMode` (required; one of `PEDESTRIAN`, `ROBOT_ONLY`, `SHARED`: `unknown-traffic-mode`) | zone exists (`zone-not-found`); not decommissioned (`already-decommissioned`, checked first). The current mode saves and publishes nothing; the body is read like every other route's, so an unreadable body is `malformed-request-body` and a missing or unknown mode is `unknown-traffic-mode` ([ADR-0049](../adr/0049-zone-traffic-mode.md)) | `ZoneTrafficModeDeclared` (only when the mode changes) |
+| `DeclareAisleAccessProfile` | `PUT /zones/{zoneId}/aisles/{aisleCode}/access-profile` (no Idempotency-Key: declaring the current profile is a no-op) | zone id, aisle code, optional `accessClass` and `levelAccess` (the WHOLE profile; `{}` clears it) | aisle exists (`aisle-not-found`); not decommissioned (`already-decommissioned`, checked first); every class one of `FLOOR`, `STEP`, `LIFT_LOW`, `LIFT_HIGH`, `VNA` (`unknown-access-class`); level keys `[A-Z0-9]+` and at most 64 levels (`invalid-level-access`). The current profile saves and publishes nothing; the profile has its own write path, so a geometry update can never revert it ([ADR-0054](../adr/0054-aisle-access-profile.md)) | `AisleAccessProfileDeclared` (only when the profile changes; a clear is announced with neither field) |
 | `ListSiteRoleTransferDefaults` | `GET /site-roles/transfer-defaults` | none | read-only: the domain's role -> default transfer capability table (ADR-0037) | none |
 
 ### `SiteCapabilityChanged`: raised by `ChangeSiteTransferCapability`
@@ -83,12 +84,12 @@ outbox like every other event; the analytics projector ignores it.
 |---|---|---|---|---|
 | `ListSites` | `GET /sites` | `list_sites` (each entry also carries `siteRole` (ADR-0037), `transferOriginEnabled`, `transferDestinationEnabled`, `capabilityRevision`) | none | n/a |
 | `GetSite` | `GET /sites/{siteCode}`, `GET /sites/{siteCode}/transfer-capability` | n/a | site code | `site-not-found` |
-| `GetSiteLayout` | `GET /sites/{siteCode}/layout` (`format=json` or `svg`, otherwise `invalid-layout-format`) | `get_site_layout` | site code | `site-not-found` |
+| `GetSiteLayout` | `GET /sites/{siteCode}/layout` (`format=json` or `svg`, otherwise `invalid-layout-format`) | `get_site_layout` (the `site_layout` A2A skill too) | site code | `site-not-found`. Each aisle carries its optional `accessClass` and `levelAccess` ([ADR-0054](../adr/0054-aisle-access-profile.md)), omitted when it declares none |
 | `ListLocationsByRole` | `GET /sites/{siteCode}/locations?role=` | `list_functional_locations` | site code, role | `site-not-found` |
 | `ListZones` | `GET /sites/{siteCode}/zones` | n/a | site code | `site-not-found` |
 | `ListFixedStructures` | `GET /sites/{siteCode}/structures` | n/a | site code | `site-not-found` |
 | `GetZone` | `GET /zones/{zoneId}` | n/a | zone id | `zone-not-found` |
-| `GetZoneGrid` | `GET /zones/{zoneId}/grid` | `get_zone_grid` | zone id | `zone-not-found` |
+| `GetZoneGrid` | `GET /zones/{zoneId}/grid` | `get_zone_grid` | zone id | `zone-not-found`. Each column carries its aisle's optional `accessClass` and `levelAccess` ([ADR-0054](../adr/0054-aisle-access-profile.md)), omitted when the aisle declares none |
 | `ListAisles` / `GetAisle` | `GET /zones/{zoneId}/aisles`, `GET /zones/{zoneId}/aisles/{aisleCode}` | n/a | zone id (+ aisle code) | `zone-not-found` / `aisle-not-found` |
 | `ListCrossAisles` | `GET /zones/{zoneId}/cross-aisles` | n/a | zone id | `zone-not-found` |
 | `GetZoneTravelGraph` | `GET /zones/{zoneId}/travel-graph` | `get_zone_travel_graph` | zone id | `zone-not-found`. Carries the zone's `trafficMode` when it is not `PEDESTRIAN` ([ADR-0049](../adr/0049-zone-traffic-mode.md)), like every zone read |
@@ -96,7 +97,7 @@ outbox like every other event; the analytics projector ignores it.
 | `ListLocationTypes` / `GetLocationType` | `GET /location-types`, `GET /location-types/{name}` | n/a | name | `location-type-not-found` |
 | `ListPlacementRules` / `GetPlacementRule` | `GET /placement-rules`, `GET /placement-rules/{ruleId}` | n/a | rule id | `placement-rule-not-found` |
 | `GetLocationSlot` | `GET /locations/{locationCode}` | n/a | location code | `location-slot-not-found` |
-| `GetLocationClassification` | `GET /locations/{locationCode}/classification` (ADR-0008) | n/a | location code | `location-slot-not-found` |
+| `GetLocationClassification` | `GET /locations/{locationCode}/classification` (ADR-0008) | n/a | location code | `location-slot-not-found`. Also reports the resolved `accessClass` of the slot's level (`levelAccess[level] ?? accessClass`, [ADR-0054](../adr/0054-aisle-access-profile.md)), omitted when its aisle declares none for it |
 
 The MCP binary also registers `get_facility_catalog_growth_report` when
 `REPORTS_BASE_URL` is set. That tool is not an application use case: it
