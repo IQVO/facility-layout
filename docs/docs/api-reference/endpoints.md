@@ -2,7 +2,7 @@
 id: endpoints
 title: Endpoint catalogue
 sidebar_label: Endpoint catalogue
-description: All 33 operations across 26 OpenAPI paths, grouped by OpenAPI tag and cross-checked against the chi router.
+description: All 41 operations across 33 OpenAPI paths, grouped by OpenAPI tag and cross-checked against the chi router.
 ---
 
 # Endpoint catalogue
@@ -61,6 +61,7 @@ needs — and a `Direction`.
 | `GET` | `/zones/{zoneId}/aisles` | [List a zone's aisles, in walk order](./rest/list-aisles.api.mdx) | `200` |
 | `GET` | `/zones/{zoneId}/aisles/{aisleCode}` | [Get one aisle](./rest/get-aisle.api.mdx) | `200` |
 | `PUT` | `/zones/{zoneId}/aisles/{aisleCode}/geometry` | [Set an aisle's travel centreline](./rest/set-aisle-geometry.api.mdx) | `200` |
+| `PUT` | `/zones/{zoneId}/traffic-mode` | [Declare who may work in a zone](./rest/declare-zone-traffic-mode.api.mdx) | `200` (ADR-0049) |
 | `POST` | `/zones/{zoneId}/cross-aisles` | [Register a connection between two aisles](./rest/register-cross-aisle.api.mdx) | `201` (no `Location`) |
 | `GET` | `/zones/{zoneId}/cross-aisles` | [List a zone's cross-aisles](./rest/list-cross-aisles.api.mdx) | `200` |
 
@@ -110,6 +111,8 @@ Language for cross-context placement validation (see [ADR
 | `GET` | `/locations/{locationCode}` | [Get one slot](./rest/get-location-slot.api.mdx) | `200` |
 | `GET` | `/locations/{locationCode}/classification` | [Get a slot's resolved hazmat/temperature classification](./rest/get-location-classification.api.mdx) | `200` |
 | `POST` | `/locations/{locationCode}/decommissionings` | [Decommission a slot](./rest/decommission-location-slot.api.mdx) | `204` |
+| `POST` | `/locations/{locationCode}/out-of-service-periods` | [Take a location out of service](./rest/take-location-out-of-service.api.mdx) | `200` |
+| `POST` | `/locations/{locationCode}/returns-to-service` | [Return a location to service](./rest/return-location-to-service.api.mdx) | `200` |
 | `POST` | `/location-imports` | [Import a facility layout](./rest/import-facility-layout.api.mdx) | `200` (partial-success report) |
 | `PUT` | `/locations/{locationCode}/geometry` | [Set a slot's physical geometry](./rest/set-location-geometry.api.mdx) | `200` |
 
@@ -215,20 +218,20 @@ r.Route("/locations", func(r chi.Router) {
 })
 ```
 
-That is **33 operations**, every one of which has an operation at the same
-path in `apis/openapi.yaml`, grouped under **26 OpenAPI paths**:
+That is **41 operations**, every one of which has an operation at the same
+path in `apis/openapi.yaml`, grouped under **33 OpenAPI paths**:
 
 | Tag | Paths | Operations |
 |---|---:|---:|
-| Sites | 2 | 3 |
-| Zones | 2 | 3 |
+| Sites | 5 | 7 |
+| Zones | 3 | 4 |
 | Aisles | 4 | 6 |
 | Location Types | 2 | 3 |
 | Placement Rules | 2 | 3 |
-| Locations | 6 | 6 |
+| Locations | 9 | 9 |
 | Layout | 6 | 7 |
 | Health | 2 | 2 |
-| **Total** | **26** | **33** |
+| **Total** | **33** | **41** |
 
 The two geometry operations (`setAisleGeometry`, `setLocationGeometry`) are
 declared at the router's `/geometry` paths, and `GET /readyz` (the

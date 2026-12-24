@@ -36,6 +36,12 @@ var ErrConcurrentModification = errors.New("aggregate was concurrently modified;
 // (FINAL, ADR 0046) instead of silently overwriting the winner's row.
 var ErrNaturalKeyTaken = errors.New("the natural key is already held by a stored row")
 
+// ErrNotFound is returned by a repository method that updates one part of an
+// existing aggregate (the aisle's access profile) when no stored row matches:
+// such a method never creates the row, so the use case maps this to its
+// per-entity not-found refusal.
+var ErrNotFound = errors.New("no stored row matches")
+
 // ErrAutomatedStorageAisleTaken is returned by a persistence adapter when a
 // slot save would give one aisle a second active AutomatedStorage location
 // (ADR-0048): the database refuses the race the use case's own check cannot
@@ -79,10 +85,20 @@ type ZoneRepo interface {
 // (SITE-AREA-ZONE-AISLE).
 type AisleRepo interface {
 	// Create inserts a NEW aisle; it refuses with ports.ErrNaturalKeyTaken
-	// when a stored row already holds the id (ADR-0047). Save remains the
-	// update path (SetAisleGeometry and the decommissioned-parent seeding).
+	// when a stored row already holds the id (ADR-0047), and stores the
+	// profile the aggregate carries. Save remains the update path
+	// (SetAisleGeometry and the decommissioned-parent seeding).
 	Create(ctx context.Context, a *aisle.Aisle) error
+	// Save upserts the aisle's own facts (direction, status, centreline...).
+	// It writes the access profile only when it INSERTS a new row; on an
+	// existing row it leaves the stored profile alone, so an update that
+	// loaded the aisle before a declaration can never revert it (ADR-0054).
 	Save(ctx context.Context, a *aisle.Aisle) error
+	// SaveAccessProfile replaces the stored access profile of a.ID() with
+	// a.AccessProfile() and writes nothing else; ports.ErrNotFound when no
+	// such aisle is stored. The profile is a full-state replacement, so two
+	// racing declarations resolve last-writer-wins (ADR-0054).
+	SaveAccessProfile(ctx context.Context, a *aisle.Aisle) error
 	FindByID(ctx context.Context, id string) (*aisle.Aisle, error)
 	ListByZone(ctx context.Context, zoneID string) ([]*aisle.Aisle, error)
 }
@@ -110,6 +126,21 @@ type SlotRepo interface {
 	FindByCode(ctx context.Context, code shared.LocationCode) (*slot.LocationSlot, error)
 	ListByAisle(ctx context.Context, aisleID string) ([]*slot.LocationSlot, error)
 	ListByZone(ctx context.Context, zoneID string) ([]*slot.LocationSlot, error)
+}
+
+// LegacyOutOfServiceSource lists the slots stored UnderMaintenance before
+// out-of-service periods were recorded (ADR-0053): status UnderMaintenance
+// and no period. It is a separate, narrow port so SlotRepo and every other
+// slot reader stay unchanged.
+type LegacyOutOfServiceSource interface {
+	// ListLegacyOutOfService returns, ordered by code and at most limit of
+	// them, the stored codes of such slots strictly after afterCode (""
+	// starts at the first). The codes are returned as stored, unparsed, so
+	// one unreadable row cannot fail the page: the use case parses them,
+	// reports the ones that do not parse and pages past them. It is a
+	// pre-filter: the use case re-checks each slot on the aggregate, and the
+	// version guard settles any race.
+	ListLegacyOutOfService(ctx context.Context, afterCode string, limit int) ([]string, error)
 }
 
 // LocationTypeRepo persists and retrieves LocationType definitions.

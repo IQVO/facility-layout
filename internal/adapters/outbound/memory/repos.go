@@ -133,6 +133,14 @@ func (r *ZoneRepo) ListBySite(_ context.Context, siteCode string) ([]*zone.Zone,
 	return out, nil
 }
 
+// copyAisle returns an aisle that shares no mutable state with a, so what the
+// repo holds and what a caller holds never alias — as with a database row.
+// The access profile carries a level map, the one reference-typed field.
+func copyAisle(a *aisle.Aisle) *aisle.Aisle {
+	c := *a
+	return c.WithPersistedAccessProfile(a.AccessProfile())
+}
+
 // AisleRepo is an in-memory implementation of ports.AisleRepo.
 type AisleRepo struct {
 	mu     sync.RWMutex
@@ -146,7 +154,7 @@ func NewAisleRepo() *AisleRepo {
 
 // Create inserts a NEW aisle and refuses to create over an existing one,
 // mirroring the Postgres INSERT ... ON CONFLICT DO NOTHING (ADR-0047).
-// Save stays the plain upsert the update path (SetAisleGeometry, the
+// Save stays the upsert the update path (SetAisleGeometry, the
 // decommissioned-parent seeding) uses.
 func (r *AisleRepo) Create(_ context.Context, a *aisle.Aisle) error {
 	r.mu.Lock()
@@ -154,15 +162,35 @@ func (r *AisleRepo) Create(_ context.Context, a *aisle.Aisle) error {
 	if _, exists := r.aisles[a.ID()]; exists {
 		return ports.ErrNaturalKeyTaken
 	}
-	r.aisles[a.ID()] = a
+	r.aisles[a.ID()] = copyAisle(a)
 	return nil
 }
 
-// Save stores the aisle under its id.
+// Save stores the aisle under its id. Like the Postgres upsert, it writes the
+// access profile only for an aisle not stored yet; a stored aisle keeps its
+// profile, which has its own write path (SaveAccessProfile).
 func (r *AisleRepo) Save(_ context.Context, a *aisle.Aisle) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.aisles[a.ID()] = a
+	c := copyAisle(a)
+	if stored, ok := r.aisles[a.ID()]; ok {
+		c.WithPersistedAccessProfile(stored.AccessProfile())
+	}
+	r.aisles[a.ID()] = c
+	return nil
+}
+
+// SaveAccessProfile replaces the stored access profile and nothing else,
+// like the Postgres UPDATE of the two profile columns; ports.ErrNotFound when
+// the aisle is not stored.
+func (r *AisleRepo) SaveAccessProfile(_ context.Context, a *aisle.Aisle) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	stored, ok := r.aisles[a.ID()]
+	if !ok {
+		return ports.ErrNotFound
+	}
+	stored.WithPersistedAccessProfile(a.AccessProfile())
 	return nil
 }
 
@@ -174,7 +202,7 @@ func (r *AisleRepo) FindByID(_ context.Context, id string) (*aisle.Aisle, error)
 	if !ok {
 		return nil, nil
 	}
-	return a, nil
+	return copyAisle(a), nil
 }
 
 // ListByZone returns every aisle in a zone, ordered by walk-order hint then code.
@@ -184,7 +212,7 @@ func (r *AisleRepo) ListByZone(_ context.Context, zoneID string) ([]*aisle.Aisle
 	out := make([]*aisle.Aisle, 0)
 	for _, a := range r.aisles {
 		if a.ZoneID() == zoneID {
-			out = append(out, a)
+			out = append(out, copyAisle(a))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {

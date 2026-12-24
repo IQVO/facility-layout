@@ -338,10 +338,11 @@ func TestGetLocationClassification(t *testing.T) {
 		h.mustRegisterLocationType(placement.PalletRack, 1200, 2.4)
 		h.mustRegisterSlot("WH1-STOR-HAZ-A01-01-01-A", placement.PalletRack)
 
-		z, err := h.getLocationClassification.Execute(h.ctx(), mustCode(t, "WH1-STOR-HAZ-A01-01-01-A"))
+		got, err := h.getLocationClassification.Execute(h.ctx(), mustCode(t, "WH1-STOR-HAZ-A01-01-01-A"))
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+		z := got.Zone
 		if !z.Hazmat() || z.TemperatureClass() != shared.Frozen {
 			t.Fatalf("unexpected zone attributes: hazmat=%v temperatureClass=%v", z.Hazmat(), z.TemperatureClass())
 		}

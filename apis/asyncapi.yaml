@@ -166,15 +166,19 @@ channels:
           - $ref: '#/components/messages/siteCapabilityChanged'
           - $ref: '#/components/messages/siteRoleChanged'
           - $ref: '#/components/messages/zoneRegistered'
+          - $ref: '#/components/messages/zoneTrafficModeDeclared'
           - $ref: '#/components/messages/aisleRegistered'
           - $ref: '#/components/messages/locationTypeRegistered'
           - $ref: '#/components/messages/placementRuleDefined'
           - $ref: '#/components/messages/locationSlotRegistered'
           - $ref: '#/components/messages/locationSlotDecommissioned'
+          - $ref: '#/components/messages/locationSlotTakenOutOfService'
+          - $ref: '#/components/messages/locationSlotReturnedToService'
           - $ref: '#/components/messages/facilityLayoutImported'
           - $ref: '#/components/messages/locationSlotHandlingUnitDeclared'
           - $ref: '#/components/messages/locationGeometryUpdated'
           - $ref: '#/components/messages/aisleGeometryUpdated'
+          - $ref: '#/components/messages/aisleAccessProfileDeclared'
           - $ref: '#/components/messages/fixedStructureRegistered'
           - $ref: '#/components/messages/crossAisleRegistered'
 
@@ -216,15 +220,19 @@ channels:
           - $ref: '#/components/messages/siteCapabilityChanged'
           - $ref: '#/components/messages/siteRoleChanged'
           - $ref: '#/components/messages/zoneRegistered'
+          - $ref: '#/components/messages/zoneTrafficModeDeclared'
           - $ref: '#/components/messages/aisleRegistered'
           - $ref: '#/components/messages/locationTypeRegistered'
           - $ref: '#/components/messages/placementRuleDefined'
           - $ref: '#/components/messages/locationSlotRegistered'
           - $ref: '#/components/messages/locationSlotDecommissioned'
+          - $ref: '#/components/messages/locationSlotTakenOutOfService'
+          - $ref: '#/components/messages/locationSlotReturnedToService'
           - $ref: '#/components/messages/facilityLayoutImported'
           - $ref: '#/components/messages/locationSlotHandlingUnitDeclared'
           - $ref: '#/components/messages/locationGeometryUpdated'
           - $ref: '#/components/messages/aisleGeometryUpdated'
+          - $ref: '#/components/messages/aisleAccessProfileDeclared'
           - $ref: '#/components/messages/fixedStructureRegistered'
           - $ref: '#/components/messages/crossAisleRegistered'
 
@@ -598,6 +606,95 @@ components:
                           consumer tolerates both. Unique across every site,
                           zone and slot.
                         example: '5412345000013'
+
+    zoneTrafficModeDeclared:
+      x-no-consumer-reason: "Published Language fact; consumed on demand"
+      name: ZoneTrafficModeDeclared
+      contentType: application/cloudevents+json
+      title: Zone traffic mode declared
+      tags: [{ name: zone }]
+      summary: A zone's traffic mode (PEDESTRIAN, ROBOT_ONLY or SHARED) was declared or changed.
+      description: >-
+        Raised by `DeclareZoneTrafficMode` (ADR-0049), i.e.
+        `PUT /zones/{zoneId}/traffic-mode`, whenever the declared mode
+        differs from the zone's current one; declaring the current mode
+        publishes nothing. The zone is identified by `zoneId`, exactly as in
+        `ZoneRegistered`, which never carries the mode (a zone is always
+        registered PEDESTRIAN and its mode is declared after). CloudEvents
+        `subject` and Kafka key: `zoneId` (same partition as that zone's
+        `ZoneRegistered`). A consumer keeping a per-zone copy applies
+        last-write-wins per `zoneId`: `PEDESTRIAN` from `ZoneRegistered`
+        implicitly, and every `ZoneTrafficModeDeclared` thereafter. This is
+        a structural fact about the building, not a safety function and not
+        a reservation: the fleet controller decides who goes where.
+      examples:
+        - name: zoneDeclaredRobotOnly
+          summary: A pick aisle's mode changes from PEDESTRIAN to ROBOT_ONLY
+          payload:
+            specversion: "1.0"
+            id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+            source: "/warehouse/facility-layout"
+            type: "com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared"
+            subject: "WH1-STOR-AMB"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:facility-layout:events:ZoneTrafficModeDeclared:v1"
+            time: "2026-02-03T04:05:06Z"
+            data:
+              eventName: "ZoneTrafficModeDeclared"
+              eventType: "com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared"
+              occurredAt: "2026-02-03T04:05:06Z"
+              zoneId: "WH1-STOR-AMB"
+              siteCode: "WH1"
+              trafficMode: "ROBOT_ONLY"
+              previousTrafficMode: "PEDESTRIAN"
+              declaredAt: "2026-02-03T04:05:06Z"
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/cloudEvent'
+          - type: object
+            properties:
+              type:
+                const: com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared
+              dataschema:
+                const: urn:warehouse:facility-layout:events:ZoneTrafficModeDeclared:v1
+              data:
+                allOf:
+                  - $ref: '#/components/schemas/eventDataBase'
+                  - type: object
+                    required: [zoneId, siteCode, trafficMode, previousTrafficMode, declaredAt]
+                    properties:
+                      zoneId:
+                        type: string
+                        description: >-
+                          The zone the mode was declared on, the same
+                          `SITE-AREA-ZONE` id as in `ZoneRegistered`.
+                        example: WH1-STOR-AMB
+                      siteCode:
+                        type: string
+                        description: The Site the zone is scoped to.
+                        example: WH1
+                      trafficMode:
+                        type: string
+                        enum: [PEDESTRIAN, ROBOT_ONLY, SHARED]
+                        description: >-
+                          The mode the zone now has: `PEDESTRIAN` (people
+                          work in it), `ROBOT_ONLY` (robots work in it; a
+                          person enters only under an area restriction) or
+                          `SHARED` (both, under limits).
+                        example: ROBOT_ONLY
+                      previousTrafficMode:
+                        type: string
+                        enum: [PEDESTRIAN, ROBOT_ONLY, SHARED]
+                        description: >-
+                          The mode the zone had before this declaration.
+                          `PEDESTRIAN` for the first declaration on a zone,
+                          since every zone is registered PEDESTRIAN.
+                        example: PEDESTRIAN
+                      declaredAt:
+                        type: string
+                        format: date-time
+                        description: When the mode was declared (equals `occurredAt`).
+                        example: '2026-02-03T04:05:06Z'
 
     aisleRegistered:
       x-no-consumer-reason: "Published Language fact; consumed on demand"
@@ -988,6 +1085,114 @@ components:
                       locationCode:
                         type: string
 
+    locationSlotTakenOutOfService:
+      name: LocationSlotTakenOutOfService
+      contentType: application/cloudevents+json
+      title: Location slot taken out of service
+      tags: [{ name: locationslot }]
+      summary: A coded slot (a storage location, a dock door) stopped taking work for a while.
+      description: >
+        Raised by `TakeLocationOutOfService` (ADR-0052), i.e.
+        `POST /locations/{locationCode}/out-of-service-periods`. Temporary
+        and reversible: the slot `status` moves `Active` -> `UnderMaintenance`
+        (the value the REST read model already publishes), the slot keeps its
+        code, and `LocationSlotReturnedToService` ends the period. It is NOT
+        a retirement: `LocationSlotDecommissioned` stays the one-way fact
+        (ADR-0005), and the status enum gains no value. Decommissioning
+        an out-of-service slot clears the period without a
+        `LocationSlotReturnedToService`. CloudEvents `subject` and Kafka key:
+        `locationCode` (same partition as that location's other events).
+        **Consumed live** by inventory-storage's facility cache, which
+        refuses new stock into the bin while the period is open.
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/cloudEvent'
+          - type: object
+            properties:
+              type:
+                const: com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService
+              dataschema:
+                const: urn:warehouse:facility-layout:events:LocationSlotTakenOutOfService:v1
+              data:
+                allOf:
+                  - $ref: '#/components/schemas/eventDataBase'
+                  - type: object
+                    required: [locationCode, reason, since]
+                    properties:
+                      locationCode:
+                        type: string
+                        example: WH1-STOR-AMB-A07-03-02-B
+                      reason:
+                        type: string
+                        enum: [REPAIR, CLEANING, DAMAGE, INSPECTION, OTHER]
+                        example: DAMAGE
+                      since:
+                        type: string
+                        format: date-time
+                        description: When the period started (equals `occurredAt`).
+                        example: '2026-12-13T10:00:00Z'
+                      expectedBackAt:
+                        type: string
+                        format: date-time
+                        description: >
+                          When the slot is expected back, strictly after
+                          `since`. Omitted when no estimate was given; it is
+                          an estimate, nothing returns the slot automatically.
+                        example: '2026-12-15T10:00:00Z'
+
+    locationSlotReturnedToService:
+      name: LocationSlotReturnedToService
+      contentType: application/cloudevents+json
+      title: Location slot returned to service
+      tags: [{ name: locationslot }]
+      summary: A slot that was out of service takes work again.
+      description: >
+        Raised by `ReturnLocationToService` (ADR-0052), i.e.
+        `POST /locations/{locationCode}/returns-to-service`: the slot `status`
+        moves `UnderMaintenance` -> `Active`. Carries the reason and start of
+        the period it ends. Kafka key: `locationCode`. **Consumed live** by
+        inventory-storage's facility cache, which takes new stock into the
+        bin again.
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/cloudEvent'
+          - type: object
+            properties:
+              type:
+                const: com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService
+              dataschema:
+                const: urn:warehouse:facility-layout:events:LocationSlotReturnedToService:v1
+              data:
+                allOf:
+                  - $ref: '#/components/schemas/eventDataBase'
+                  - type: object
+                    required: [locationCode, reason, returnedAt]
+                    properties:
+                      locationCode:
+                        type: string
+                        example: WH1-STOR-AMB-A07-03-02-B
+                      reason:
+                        type: string
+                        enum: [REPAIR, CLEANING, DAMAGE, INSPECTION, OTHER]
+                        description: >
+                          The reason of the period that ended; `OTHER` for a
+                          slot stored `UnderMaintenance` before periods were
+                          recorded.
+                        example: DAMAGE
+                      outOfServiceSince:
+                        type: string
+                        format: date-time
+                        description: >
+                          When the period started. Omitted when unknown (a
+                          slot stored `UnderMaintenance` before periods were
+                          recorded).
+                        example: '2026-12-13T10:00:00Z'
+                      returnedAt:
+                        type: string
+                        format: date-time
+                        description: When the slot came back (equals `occurredAt`).
+                        example: '2026-12-14T08:30:00Z'
+
     facilityLayoutImported:
       x-no-consumer-reason: "Published Language fact; consumed on demand"
       name: FacilityLayoutImported
@@ -1146,6 +1351,159 @@ components:
                       lengthM:
                         type: number
                         description: The centreline's straight-line length, in metres.
+
+    aisleAccessProfileDeclared:
+      x-no-consumer-reason: "Published Language fact; consumed on demand"
+      name: AisleAccessProfileDeclared
+      contentType: application/cloudevents+json
+      title: Aisle access profile declared
+      tags: [{ name: aisle }]
+      summary: How the levels of an aisle are reached (a default class and a class per level) was declared, changed or cleared.
+      description: >-
+        Raised by `DeclareAisleAccessProfile` (ADR-0054), i.e.
+        `PUT /zones/{zoneId}/aisles/{aisleCode}/access-profile`, whenever the
+        declared profile differs from the aisle's current one; declaring the
+        current profile publishes nothing. The aisle is identified by
+        `aisleId`, exactly as in `AisleRegistered`, which never carries the
+        profile (an aisle is registered with no requirement and its profile is
+        declared after). CloudEvents `subject` and Kafka key: `aisleId` (same
+        partition as that aisle's `AisleRegistered`).
+
+
+        The event is a FULL-STATE REPLACEMENT: a consumer keeping a per-aisle
+        copy replaces its row for `aisleId` with exactly what the event
+        carries, and when neither `accessClass` nor `levelAccess` is present
+        the profile was cleared and the row is deleted. Both fields are
+        omitted when none, never `null`, never an empty object.
+
+
+        Resolution of one location (written once, applied by consumers):
+        `levelAccess[<level segment of the location code>]`, else
+        `accessClass`, else no requirement. `FLOOR` means everybody can reach
+        it: a consumer derives no requirement from `FLOOR`. There is no class
+        hierarchy. This is a structural fact about the building; nothing is
+        enforced by this context.
+      examples:
+        - name: aisleProfileDeclared
+          summary: "A high-rack aisle: lift truck by default, floor at level 01, step at 02 and a high lift at 06"
+          payload:
+            specversion: "1.0"
+            id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+            source: "/warehouse/facility-layout"
+            type: "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared"
+            subject: "WH1-STOR-AMB-A07"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:facility-layout:events:AisleAccessProfileDeclared:v1"
+            time: "2026-02-03T04:05:06Z"
+            data:
+              eventName: "AisleAccessProfileDeclared"
+              eventType: "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared"
+              occurredAt: "2026-02-03T04:05:06Z"
+              aisleId: "WH1-STOR-AMB-A07"
+              zoneId: "WH1-STOR-AMB"
+              siteCode: "WH1"
+              accessClass: "LIFT_LOW"
+              levelAccess:
+                "01": "FLOOR"
+                "02": "STEP"
+                "06": "LIFT_HIGH"
+              declaredAt: "2026-02-03T04:05:06Z"
+        - name: aisleProfileLevelsOnly
+          summary: "Only some levels carry a requirement; there is no aisle default"
+          payload:
+            specversion: "1.0"
+            id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+            source: "/warehouse/facility-layout"
+            type: "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared"
+            subject: "WH1-STOR-AMB-A07"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:facility-layout:events:AisleAccessProfileDeclared:v1"
+            time: "2026-02-03T04:05:06Z"
+            data:
+              eventName: "AisleAccessProfileDeclared"
+              eventType: "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared"
+              occurredAt: "2026-02-03T04:05:06Z"
+              aisleId: "WH1-STOR-AMB-A07"
+              zoneId: "WH1-STOR-AMB"
+              siteCode: "WH1"
+              levelAccess:
+                "06": "LIFT_HIGH"
+              declaredAt: "2026-02-03T04:05:06Z"
+        - name: aisleProfileCleared
+          summary: "The profile was cleared: neither field is present and a consumer deletes its row"
+          payload:
+            specversion: "1.0"
+            id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301"
+            source: "/warehouse/facility-layout"
+            type: "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared"
+            subject: "WH1-STOR-AMB-A07"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:facility-layout:events:AisleAccessProfileDeclared:v1"
+            time: "2026-02-03T04:05:06Z"
+            data:
+              eventName: "AisleAccessProfileDeclared"
+              eventType: "com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared"
+              occurredAt: "2026-02-03T04:05:06Z"
+              aisleId: "WH1-STOR-AMB-A07"
+              zoneId: "WH1-STOR-AMB"
+              siteCode: "WH1"
+              declaredAt: "2026-02-03T04:05:06Z"
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/cloudEvent'
+          - type: object
+            properties:
+              type:
+                const: com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared
+              dataschema:
+                const: urn:warehouse:facility-layout:events:AisleAccessProfileDeclared:v1
+              data:
+                allOf:
+                  - $ref: '#/components/schemas/eventDataBase'
+                  - type: object
+                    required: [aisleId, zoneId, siteCode, declaredAt]
+                    properties:
+                      aisleId:
+                        type: string
+                        description: The aisle the profile was declared on, the same `SITE-AREA-ZONE-AISLE` id as in `AisleRegistered`.
+                        example: WH1-STOR-AMB-A07
+                      zoneId:
+                        type: string
+                        description: The Zone the aisle is scoped to.
+                        example: WH1-STOR-AMB
+                      siteCode:
+                        type: string
+                        description: The Site the zone is scoped to.
+                        example: WH1
+                      accessClass:
+                        type: string
+                        enum: [FLOOR, STEP, LIFT_LOW, LIFT_HIGH, VNA]
+                        description: >-
+                          OPTIONAL. The aisle's default class: what it takes to
+                          reach a level the map below does not name. Omitted
+                          when the aisle has no default. `FLOOR` means
+                          everybody can reach it.
+                        example: LIFT_LOW
+                      levelAccess:
+                        type: object
+                        maxProperties: 64
+                        propertyNames:
+                          pattern: '^[A-Z0-9]+$'
+                        additionalProperties:
+                          type: string
+                          enum: [FLOOR, STEP, LIFT_LOW, LIFT_HIGH, VNA]
+                        description: >-
+                          OPTIONAL. The class of single levels, keyed by the
+                          EXACT text of the level segment of a location code
+                          (`"06"`, not `6`), at most 64 entries. Omitted when
+                          no level is named. A level it names wins over
+                          `accessClass`.
+                        example: { "01": FLOOR, "06": LIFT_HIGH }
+                      declaredAt:
+                        type: string
+                        format: date-time
+                        description: When the profile was declared (equals `occurredAt`).
+                        example: '2026-02-03T04:05:06Z'
 
     fixedStructureRegistered:
       x-no-consumer-reason: "Published Language fact; consumed on demand"

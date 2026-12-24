@@ -304,6 +304,7 @@ func resultText(res *sdkmcp.CallToolResult) string {
 func structured(t *testing.T, res *sdkmcp.CallToolResult) map[string]any {
 	t.Helper()
 	m, ok := res.StructuredContent.(map[string]any)
+	m = plainJSON(m) // numbers as float64 (go-sdk 1.9)
 	if !ok {
 		t.Fatalf("no structured content: %+v", res.StructuredContent)
 	}

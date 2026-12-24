@@ -53,9 +53,10 @@ const (
 	// Active means the structure exists and is legal for storage/traversal.
 	Active Status = "Active"
 	// UnderMaintenance means the structure exists but is temporarily out of
-	// service. v1 exposes no use case that sets it: it is a legal persisted
-	// state (e.g. loaded from an external facility-management system) that
-	// the read models render, and a slot in it can still be decommissioned.
+	// service. On a LocationSlot, TakeOutOfService sets it with a recorded
+	// period and ReturnToService ends it (ADR-0052); a row stored in it
+	// before periods were recorded reads as reason OTHER. A slot in it can
+	// still be decommissioned.
 	UnderMaintenance Status = "UnderMaintenance"
 	// Decommissioned means the structure is permanently retired. This is a
 	// one-way transition in v1: a decommissioned structure is never
@@ -99,5 +100,34 @@ func ParseHandlingUnit(value string) (HandlingUnit, error) {
 		return HandlingUnit(value), nil
 	default:
 		return "", ErrUnknownHandlingUnit
+	}
+}
+
+// TrafficMode is who may work in a Zone (ADR-0049): people only, robots
+// only, or both under limits. It is a structural fact about the building,
+// like TemperatureClass, so it lives on the Zone and not in a WCS
+// context. Unlike HandlingUnit it is never "none recorded": a Zone with
+// no mode is PEDESTRIAN, which is every zone registered before ADR-0049.
+type TrafficMode string
+
+const (
+	// TrafficModePedestrian is a zone people work in. The default.
+	TrafficModePedestrian TrafficMode = "PEDESTRIAN"
+	// TrafficModeRobotOnly is a zone robots work in; a person enters it
+	// only under an area restriction.
+	TrafficModeRobotOnly TrafficMode = "ROBOT_ONLY"
+	// TrafficModeShared is a zone people and robots share under limits.
+	TrafficModeShared TrafficMode = "SHARED"
+)
+
+// ParseTrafficMode validates and converts the string form. The empty
+// string is NOT valid: "absent" means PEDESTRIAN, which the Zone itself
+// supplies, never the caller.
+func ParseTrafficMode(value string) (TrafficMode, error) {
+	switch TrafficMode(value) {
+	case TrafficModePedestrian, TrafficModeRobotOnly, TrafficModeShared:
+		return TrafficMode(value), nil
+	default:
+		return "", ErrUnknownTrafficMode
 	}
 }

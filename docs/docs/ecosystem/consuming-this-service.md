@@ -52,8 +52,23 @@ curl -i localhost:8080/locations/WH1-STOR-AMB-A07-03-02-B
 ```
 
 - `200` with `"status": "Active"` → the location is real and legal to use.
-- `200` with `"status": "Decommissioned"` or `"UnderMaintenance"` → it exists
-  but must not be used for new work.
+- `200` with `"status": "Decommissioned"` → it was retired for good (one-way,
+  ADR 0005) and must not be used for new work.
+- `200` with `"status": "UnderMaintenance"` → it is out of service for a
+  while and must not be used for new work until it returns to `Active`. The
+  response then carries `outOfService {reason, since?, expectedBackAt?}`, and
+  the transitions are announced by `LocationSlotTakenOutOfService` /
+  `LocationSlotReturnedToService` ([ADR 0052](../adr/0052-location-out-of-service.md)).
+  A slot stored `UnderMaintenance` before periods existed gets one
+  `LocationSlotTakenOutOfService` at the first boot of the release that
+  carries ADR 0053, with reason `OTHER` and `since` = the announcement time
+  ([ADR 0053](../adr/0053-announce-slots-stored-under-maintenance.md)).
+  inventory-storage honours it from those events: in `LOCATION_LOOKUP_MODE=kafka`
+  its facility cache records the open period and every write that puts new
+  stock into the bin is refused with 409 `location-out-of-service` until the
+  return (its ADR 0060). Stock already in the bin stays usable. In `http`
+  mode its REST client still reads only `/locations/{code}/classification`,
+  so every bin answers in service there.
 - `404` → it is not on the map. Whatever produced that code is wrong.
 - `400` → the code is not seven valid `[A-Z0-9]` segments, so it was never a
   location at all.
@@ -75,7 +90,10 @@ For structure rather than a single slot:
 | The whole building at once | `GET /sites/{siteCode}/layout` |
 | Where are the dock doors / work centers / yard spots? | `GET /sites/{siteCode}/locations?role={LocationRole}` |
 | What is this slot for? | `GET /locations/{locationCode}` — the `role` field (plus `dockFlow` / `activities`) |
-| Walkable topology of a zone | `GET /zones/{zoneId}/travel-graph` |
+| Walkable topology of a zone | `GET /zones/{zoneId}/travel-graph` — also carries the zone's optional `trafficMode` |
+| Who may work in a zone — people, robots or both? | The zone reads: `GET /zones/{zoneId}`, `GET /sites/{siteCode}/zones`, the layout and the grid carry an optional `trafficMode` (`ROBOT_ONLY` or `SHARED`); its absence means `PEDESTRIAN` ([ADR 0049](../adr/0049-zone-traffic-mode.md)) |
+| How are the levels of an aisle reached: on foot, with a step, a lift truck, a very narrow aisle truck? | The aisle reads (`GET /zones/{zoneId}/aisles`, `GET /zones/{zoneId}/aisles/{aisleCode}`, the layout's aisles and the grid's columns) carry an optional `accessClass` (the aisle's default) and `levelAccess` (a class per level segment); both are absent when the aisle declares nothing ([ADR 0054](../adr/0054-aisle-access-profile.md)) |
+| How is this one location reached? | `GET /locations/{locationCode}/classification` carries the optional resolved `accessClass`: the aisle's `levelAccess` entry for the code's level, else its `accessClass`; `FLOOR` is reported when declared and means anyone can reach it, so derive no requirement from it. Absent when the aisle declares nothing for that level |
 | Declared cross-aisle connections of a zone | `GET /zones/{zoneId}/cross-aisles` |
 | Distance between two slots | `GET /distance?from=&to=` → `{metresM, estimated, route}` — routed over the zone's travel graph when both slots share a zone; across zones a straight-line estimate (`estimated: true`) only when both slots have recorded position geometry, otherwise `422 no-route-between-zones` |
 
@@ -108,8 +126,10 @@ The events a consumer is most likely to care about:
 | `LocationSlotRegistered` | Add the location to the local map as usable. Payload carries `zoneId`, `aisleId` and `role` already, so no code parsing is needed. It may also carry an optional GS1 `gln` and, on a `Yard` slot, an optional `spotKind` (`PARKING`, `HOLDING`, `REEFER_PLUG`, `HAZMAT`, `STAGING_LANE`), both omitted when none was recorded ([ADR-0045](../adr/0045-gs1-location-identity.md)). |
 | `LocationSlotHandlingUnitDeclared` | Update the bin's handling unit (`EACH`/`CASE`/`PALLET`, last write wins per `locationCode`); `LocationSlotRegistered` carries the same optional `handlingUnit`. `inventory-storage` stows a sealed case only in a `CASE`/`PALLET` bin ([ADR-0040](../adr/0040-slot-handling-unit.md)). |
 | `LocationSlotDecommissioned` | Stop offering that location for new work. |
-| `ZoneRegistered` | Learn a new zone, its temperature class and hazmat flag, and its optional GS1 `gln`. |
+| `ZoneRegistered` | Learn a new zone, its temperature class and hazmat flag, and its optional GS1 `gln`. A new zone is always `PEDESTRIAN`; the registration never carries a traffic mode. |
+| `ZoneTrafficModeDeclared` | Record who may work in the zone: apply `trafficMode` (`PEDESTRIAN`, `ROBOT_ONLY`, `SHARED`) last-write-wins per `zoneId`, the same partition as its `ZoneRegistered`; `previousTrafficMode` is what it replaced. Absence of a mode on a consumer's copy means `PEDESTRIAN`. A structural fact, not a safety function: a person is protected by the robot's own scanner ([ADR 0049](../adr/0049-zone-traffic-mode.md)). |
 | `AisleRegistered` | Learn a corridor, its `sequenceHint` walk-order position and its `direction`. This is the travel-path input. |
+| `AisleAccessProfileDeclared` | Replace your row for `aisleId` with the aisle's access profile: an optional default `accessClass` and an optional `levelAccess` map from level segment to class (`FLOOR`, `STEP`, `LIFT_LOW`, `LIFT_HIGH`, `VNA`). A full-state replacement; an event with neither field means the profile was cleared, so delete the row. The class of a location is `levelAccess[level] ?? accessClass`, and `FLOOR` means anyone can reach it. No class implies another: compare sets, never ranks. Keyed by `aisleId`, the same partition as its `AisleRegistered`. Nothing is enforced by this context ([ADR 0054](../adr/0054-aisle-access-profile.md)). |
 | `AisleGeometryUpdated`, `CrossAisleRegistered`, `LocationGeometryUpdated` | Keep a local copy of the travel geometry. No consumer applies the first two today; `task-interleaving` applies `LocationGeometryUpdated`. |
 | `FacilityLayoutImported` | Recognise a bulk load — useful for distinguishing a building bootstrap from ordinary drift. |
 | `SiteCapabilityChanged` (`com.warehouse.wms.facility-layout.site.SiteCapabilityChanged`) | Mirror which sites may donate (origin) or receive (destination) stock in an inter-warehouse transfer. A full last-write-wins snapshot (wire fields `site_code`, `transfer_origin_enabled`, `transfer_destination_enabled`, `capability_revision`, in **snake_case**, unlike every other event's camelCase payload; keep the highest revision, keyed by site code). Raised by `PUT /sites/{siteCode}/transfer-capability` once per real change, and as a periodic freshness heartbeat (same event type, current values, new `id`, fresh `time` = your `as_of`, revision + 1; every 5m by default, [ADR-0041](../adr/0041-site-capability-heartbeat.md)): the revision therefore rises by one per event of the site, not only per change, so compare values to detect a change; revision 1, 2, 3, … per site ([ADR-0035](../adr/0035-site-transfer-capability-command.md); see [Use cases](../ddd/use-cases.md#sitecapabilitychanged-raised-by-changesitetransfercapability)). network-inventory-planning's `site_capability` read model is the consumer. A site with no event yet is capable of nothing. |

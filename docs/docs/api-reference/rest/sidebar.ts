@@ -84,6 +84,12 @@ const sidebar: SidebarsConfig = {
           label: "Get one zone",
           className: "api-method get",
         },
+        {
+          type: "doc",
+          id: "api-reference/rest/declare-zone-traffic-mode",
+          label: "Declare who may work in a zone",
+          className: "api-method put",
+        },
       ],
     },
     {
@@ -116,6 +122,12 @@ const sidebar: SidebarsConfig = {
           type: "doc",
           id: "api-reference/rest/set-aisle-geometry",
           label: "Set an aisle's travel centreline",
+          className: "api-method put",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/declare-aisle-access-profile",
+          label: "Declare how the levels of an aisle are reached",
           className: "api-method put",
         },
         {
@@ -236,6 +248,18 @@ const sidebar: SidebarsConfig = {
           type: "doc",
           id: "api-reference/rest/decommission-location-slot",
           label: "Permanently retire a location slot",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/take-location-out-of-service",
+          label: "Take a location out of service for a while",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/return-location-to-service",
+          label: "Return an out-of-service location to service",
           className: "api-method post",
         },
       ],

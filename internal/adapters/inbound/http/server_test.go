@@ -2,6 +2,7 @@ package http_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -14,7 +15,9 @@ import (
 	inboundhttp "github.com/claudioed/facility-layout/internal/adapters/inbound/http"
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/events"
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/memory"
+	"github.com/claudioed/facility-layout/internal/application/ports"
 	"github.com/claudioed/facility-layout/internal/application/usecases"
+	"github.com/claudioed/facility-layout/internal/domain/zone"
 )
 
 // testServer is the real chi router over the in-memory adapters — the same
@@ -26,14 +29,62 @@ type testServer struct {
 
 func newTestServer(t *testing.T) *testServer {
 	t.Helper()
-	return &testServer{t: t, handler: inboundhttp.NewRouter(newTestUseCases(), slog.New(slog.NewTextHandler(io.Discard, nil)))}
+	h := newTestHarness(t)
+	return h.testServer
 }
 
-// newTestUseCases wires every use case over fresh in-memory adapters, so a
+// countingZoneRepo is the in-memory zone repository with a count of the
+// saves that went through it, so a test can prove a command wrote nothing.
+type countingZoneRepo struct {
+	ports.ZoneRepo
+	saves int
+	finds int
+}
+
+func (c *countingZoneRepo) Save(ctx context.Context, z *zone.Zone) error {
+	c.saves++
+	return c.ZoneRepo.Save(ctx, z)
+}
+
+func (c *countingZoneRepo) FindByID(ctx context.Context, id string) (*zone.Zone, error) {
+	c.finds++
+	return c.ZoneRepo.FindByID(ctx, id)
+}
+
+// testHarness is the in-memory wiring behind the test router, with the
+// handles a test asserts against directly: the published events, the zone
+// repository (to retire a zone out of band) and how many times a zone was
+// saved.
+type testHarness struct {
+	*testServer
+	server    *inboundhttp.Server
+	publisher *events.BufferedPublisher
+	zones     *countingZoneRepo
+	aisles    *memory.AisleRepo
+}
+
+// newTestHarness wires every use case over fresh in-memory adapters, so a
 // test can build the router with its own RouterOptions (e.g. WithAuth).
-func newTestUseCases() *inboundhttp.Server {
+func newTestHarness(t *testing.T) *testHarness {
+	t.Helper()
+	h := newTestUseCases(t)
+	h.testServer = &testServer{t: t, handler: inboundhttp.NewRouter(h.server, slog.New(slog.NewTextHandler(io.Discard, nil)))}
+	return h
+}
+
+// zoneSaves is how many times a zone was saved through the adapter, and
+// zoneFinds how many times one was looked up by id. DeclareZoneTrafficMode
+// looks its zone up before anything else, so in a test that only drives
+// that route a find count that did not move means the command was not
+// called.
+func (h *testHarness) zoneSaves() int { return h.zones.saves }
+
+func (h *testHarness) zoneFinds() int { return h.zones.finds }
+
+func newTestUseCases(t *testing.T) *testHarness {
+	t.Helper()
 	sites := memory.NewSiteRepo()
-	zones := memory.NewZoneRepo()
+	zones := &countingZoneRepo{ZoneRepo: memory.NewZoneRepo()}
 	aisles := memory.NewAisleRepo()
 	slots := memory.NewSlotRepo()
 	locationTypes := memory.NewLocationTypeRepo()
@@ -56,6 +107,7 @@ func newTestUseCases() *inboundhttp.Server {
 		RegisterZone:                 &usecases.RegisterZone{Sites: sites, Zones: zones, Events: publisher, Clock: clock, GLNs: glns},
 		GetZone:                      &usecases.GetZone{Zones: zones},
 		ListZones:                    &usecases.ListZones{Sites: sites, Zones: zones},
+		DeclareZoneTrafficMode:       &usecases.DeclareZoneTrafficMode{Zones: zones, Events: publisher, Clock: clock},
 		RegisterAisle:                &usecases.RegisterAisle{Zones: zones, Aisles: aisles, Events: publisher, Clock: clock},
 		GetAisle:                     &usecases.GetAisle{Aisles: aisles},
 		ListAisles:                   &usecases.ListAisles{Zones: zones, Aisles: aisles},
@@ -71,7 +123,7 @@ func newTestUseCases() *inboundhttp.Server {
 		},
 		GetLocationSlot:           &usecases.GetLocationSlot{Slots: slots},
 		ListLocationsByRole:       &usecases.ListLocationsByRole{Sites: sites, Zones: zones, Slots: slots},
-		GetLocationClassification: &usecases.GetLocationClassification{Slots: slots, Zones: zones},
+		GetLocationClassification: &usecases.GetLocationClassification{Slots: slots, Zones: zones, Aisles: aisles},
 		DecommissionLocationSlot:  &usecases.DecommissionLocationSlot{Slots: slots, Events: publisher, Clock: clock},
 		ImportFacilityLayout: &usecases.ImportFacilityLayout{
 			Sites: sites, Zones: zones, Aisles: aisles, Slots: slots,
@@ -82,7 +134,10 @@ func newTestUseCases() *inboundhttp.Server {
 
 		SetLocationGeometry:         &usecases.SetLocationGeometry{Slots: slots, Events: publisher, Clock: clock},
 		DeclareLocationHandlingUnit: &usecases.DeclareLocationHandlingUnit{Slots: slots, Events: publisher, Clock: clock},
+		TakeLocationOutOfService:    &usecases.TakeLocationOutOfService{Slots: slots, Events: publisher, Clock: clock},
+		ReturnLocationToService:     &usecases.ReturnLocationToService{Slots: slots, Events: publisher, Clock: clock},
 		SetAisleGeometry:            &usecases.SetAisleGeometry{Aisles: aisles, Events: publisher, Clock: clock},
+		DeclareAisleAccessProfile:   &usecases.DeclareAisleAccessProfile{Zones: zones, Aisles: aisles, Events: publisher, Clock: clock},
 		RegisterFixedStructure:      &usecases.RegisterFixedStructure{Sites: sites, Structures: structures, Events: publisher, Clock: clock},
 		ListFixedStructures:         &usecases.ListFixedStructures{Sites: sites, Structures: structures},
 
@@ -100,7 +155,7 @@ func newTestUseCases() *inboundhttp.Server {
 		},
 	}
 
-	return s
+	return &testHarness{server: s, publisher: publisher, zones: zones, aisles: aisles}
 }
 
 type response struct {

@@ -36,4 +36,10 @@ var (
 	// ErrUnknownHandlingUnit is returned when a handling unit is not one of
 	// EACH/CASE/PALLET (ADR-0040).
 	ErrUnknownHandlingUnit = errors.New("handling unit must be one of EACH, CASE, PALLET")
+	// ErrUnknownTrafficMode is returned when a zone traffic mode is not one
+	// of PEDESTRIAN/ROBOT_ONLY/SHARED (ADR-0049).
+	ErrUnknownTrafficMode = errors.New("traffic mode must be one of PEDESTRIAN, ROBOT_ONLY, SHARED")
+	// ErrUnknownAccessClass is returned when an access class is not one of
+	// FLOOR/STEP/LIFT_LOW/LIFT_HIGH/VNA (ADR-0054).
+	ErrUnknownAccessClass = errors.New("access class must be one of FLOOR, STEP, LIFT_LOW, LIFT_HIGH, VNA")
 )

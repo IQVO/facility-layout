@@ -84,6 +84,7 @@ var errorCatalog = []errorEntry{
 	{aisle.ErrCrossAisleAlreadyDecommissioned, slugAlreadyDecommissioned},
 	{site.ErrAlreadyDecommissioned, slugAlreadyDecommissioned},
 	{zone.ErrAlreadyDecommissioned, slugAlreadyDecommissioned},
+	{zone.ErrZoneDecommissioned, slugAlreadyDecommissioned},
 	{slot.ErrAlreadyDecommissioned, slugAlreadyDecommissioned},
 	{slot.ErrSlotDecommissioned, slugAlreadyDecommissioned},
 
@@ -97,6 +98,13 @@ var errorCatalog = []errorEntry{
 	{shared.ErrUnknownTemperatureClass, "unknown-temperature-class"},
 	{shared.ErrUnknownDirection, "unknown-direction"},
 	{shared.ErrUnknownHandlingUnit, "unknown-handling-unit"},
+	{shared.ErrUnknownTrafficMode, "unknown-traffic-mode"},
+	{shared.ErrUnknownAccessClass, "unknown-access-class"},
+	{aisle.ErrInvalidLevelAccess, "invalid-level-access"},
+	{shared.ErrUnknownOutOfServiceReason, "unknown-out-of-service-reason"},
+	{shared.ErrExpectedBackNotAfterNow, "expected-back-not-after-now"},
+	{slot.ErrAlreadyOutOfService, "already-out-of-service"},
+	{slot.ErrNotOutOfService, "not-out-of-service"},
 	{shared.ErrInvalidGLN, "invalid-gln"},
 	{shared.ErrUnknownSpotKind, "unknown-spot-kind"},
 	{slot.ErrSpotKindNotAllowed, "spot-kind-not-allowed"},
@@ -199,6 +207,6 @@ func mapError(err error) error {
 	if slug, ok := slugFor(err); ok {
 		return newToolError(slug, err.Error())
 	}
-	slog.Error("mcp tool failed with an unexpected error", "error", err)
+	slog.Error("mcp tool failed with an unexpected error", "error", logReplacer.Replace(err.Error()))
 	return newToolError(slugInternalError, internalErrorDetail)
 }

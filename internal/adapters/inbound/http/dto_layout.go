@@ -43,6 +43,11 @@ type gridColumnResponse struct {
 	AisleCode    string `json:"aisleCode"`
 	Bay          string `json:"bay"`
 	SequenceHint int    `json:"sequenceHint"`
+	// AccessClass and LevelAccess are the column's aisle's access profile
+	// (ADR 0054), repeated on each of the aisle's bay columns and omitted
+	// while the aisle declares none.
+	AccessClass string            `json:"accessClass,omitempty"`
+	LevelAccess map[string]string `json:"levelAccess,omitempty"`
 }
 
 type gridRowResponse struct {
@@ -100,6 +105,10 @@ type travelEdgeResponse struct {
 type travelGraphResponse struct {
 	Nodes []travelNodeResponse `json:"nodes"`
 	Edges []travelEdgeResponse `json:"edges"`
+	// TrafficMode is who may work in the zone the graph belongs to
+	// (ADR-0049), omitted when the zone is PEDESTRIAN like on the zone
+	// itself, so a route planner can tell a walker's zone from a robot's.
+	TrafficMode string `json:"trafficMode,omitempty"`
 }
 
 // travelDistanceResponse is the outcome of a GET /distance query: the

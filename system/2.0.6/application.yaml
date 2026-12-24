@@ -1,0 +1,41 @@
+# facility-layout 2.0.6 (v2.0.6, 273283a) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/application/v1
+application:
+  id: facility-layout
+  name: Facility Layout
+  kind: bounded-context
+  version: 2.0.6
+  description: Facility Layout — the warehouse map (site, area, zone, aisle and coded location slots)
+    as a Generic Subdomain Open Host Service
+  repository: https://github.com/IQVO/facility-layout
+  owners:
+  - claudioed
+  lifecycle: production
+subdomain:
+  id: wms
+  name: WMS
+  summary: 'Warehouse Management System: what is held where, in what state, and how it gets in.'
+boundedContext:
+  id: facility-layout
+  name: Facility Layout
+  classification: Generic
+  tier: WMS-adjacent, extracted
+  purpose: 'Owns the physical structure of the warehouse: Site, Zone, Aisle and LocationSlot, plus location
+    types, placement rules and geometry. Every other context that needs to know where something can be
+    stored keeps a local copy of this published language.'
+  publishes:
+  - warehouse.facility.analytics
+  - warehouse.facility.events
+tags:
+- site
+- zone
+- aisle
+- location-type
+- placement-rule
+- locationslot
+- structure
+- crossaisle
+- location
+- layout
+assets: system-assets.yaml
+interactions: interactions.yaml

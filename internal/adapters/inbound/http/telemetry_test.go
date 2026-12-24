@@ -120,9 +120,13 @@ func TestHTTPRequestsRecordTheServerDurationHistogram(t *testing.T) {
 	t.Cleanup(func() { otel.SetMeterProvider(previous) })
 
 	// The router resolves its meter when it is built, so it must be built
-	// after the provider is installed.
+	// after the provider is installed. A real route, not the probe: /healthz
+	// is excluded from the histogram (TestLivenessProbesAreNotMetered), so
+	// only a non-probe request can pin the wiring.
 	ts := newTestServer(t)
-	ts.do(http.MethodGet, "/healthz", nil).assertStatus(t, http.StatusOK)
+	ts.seedStorageAisle()
+	ts.seedSlot("WH1-STOR-AMB-A07-03-02-B", "PalletRack")
+	ts.do(http.MethodGet, "/locations/WH1-STOR-AMB-A07-03-02-B", nil).assertStatus(t, http.StatusOK)
 
 	var collected metricdata.ResourceMetrics
 	if err := reader.Collect(t.Context(), &collected); err != nil {
@@ -148,4 +152,57 @@ func TestHTTPRequestsRecordTheServerDurationHistogram(t *testing.T) {
 		}
 	}
 	t.Fatal("http.server.request.duration was never recorded")
+}
+
+// The kubelet probes /healthz every few seconds per pod: those probes must
+// stay out of traces, or they drown the spans of real traffic.
+func TestLivenessProbesProduceNoSpans(t *testing.T) {
+	recorder := recordSpans(t)
+	ts := newTestServer(t)
+
+	ts.do(http.MethodGet, "/healthz", nil).assertStatus(t, http.StatusOK)
+
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Fatalf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
+	}
+}
+
+// Probes must stay out of the RED histogram for the same reason they stay
+// out of traces: a probe every few seconds per pod dwarfs real traffic.
+func TestLivenessProbesAreNotMetered(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	t.Cleanup(func() {
+		if err := provider.Shutdown(t.Context()); err != nil {
+			t.Errorf("shutdown reported an error: %v", err)
+		}
+	})
+
+	previous := otel.GetMeterProvider()
+	otel.SetMeterProvider(provider)
+	t.Cleanup(func() { otel.SetMeterProvider(previous) })
+
+	ts := newTestServer(t)
+	ts.do(http.MethodGet, "/healthz", nil).assertStatus(t, http.StatusOK)
+
+	var collected metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &collected); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	for _, scope := range collected.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			if m.Name != "http.server.request.duration" {
+				continue
+			}
+			histogram, ok := m.Data.(metricdata.Histogram[float64])
+			if !ok {
+				t.Fatalf("expected a float64 histogram, got %T", m.Data)
+			}
+			for _, dp := range histogram.DataPoints {
+				if dp.Count != 0 {
+					t.Fatalf("/healthz was recorded into the duration histogram (count %d): probes must stay out of metrics", dp.Count)
+				}
+			}
+		}
+	}
 }

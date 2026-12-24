@@ -1,0 +1,71 @@
+---
+id: declare-zone-traffic-mode
+title: "Declare who may work in a zone"
+description: "Declares the zone's traffic mode (ADR-0049): `PEDESTRIAN` (people work in it), `ROBOT_ONLY` (robots work in it; a person enters only under an area restriction) or `SHARED` (both, under limits). The zone must already exist and must not be Decommissioned. When the mode differs from the current one, ZoneTrafficModeDeclared (new and previous mode) is published through the transactional outbox. Repeating the current mode is an idempotent no-op: 200, no write, no event, so no Idempotency-Key is needed, like the geometry PUTs. An unknown or missing mode is 422 `unknown-traffic-mode`."
+sidebar_label: "Declare who may work in a zone"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "put api-method"
+info_path: docs/api-reference/rest/facility-layout-api
+custom_edit_url: null
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Declare who may work in a zone"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"put"}
+  path={"/zones/{zoneId}/traffic-mode"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Declares the zone's traffic mode (ADR-0049): `PEDESTRIAN` (people work in it), `ROBOT_ONLY` (robots work in it; a person enters only under an area restriction) or `SHARED` (both, under limits). The zone must already exist and must not be Decommissioned. When the mode differs from the current one, ZoneTrafficModeDeclared (new and previous mode) is published through the transactional outbox. Repeating the current mode is an idempotent no-op: 200, no write, no event, so no Idempotency-Key is needed, like the geometry PUTs. An unknown or missing mode is 422 `unknown-traffic-mode`.
+The body is read like every other request body of this API: a property the request schema does not describe is ignored, not refused; a body that cannot be read as one JSON object (empty, not JSON, an array) is 400 `malformed-request-body`.
+None of this is a safety function: a person is protected by the robot's own safety-rated scanner, and the fleet controller — not this context — decides who goes where. This context publishes the structure; routing never changes here.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./declare-zone-traffic-mode.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./declare-zone-traffic-mode.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./declare-zone-traffic-mode.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

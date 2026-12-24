@@ -55,6 +55,8 @@ type harness struct {
 	getZoneGrid               *usecases.GetZoneGrid
 	setLocationGeometry       *usecases.SetLocationGeometry
 	declareHandlingUnit       *usecases.DeclareLocationHandlingUnit
+	takeOutOfService          *usecases.TakeLocationOutOfService
+	returnToService           *usecases.ReturnLocationToService
 	setAisleGeometry          *usecases.SetAisleGeometry
 	registerFixedStructure    *usecases.RegisterFixedStructure
 	listFixedStructures       *usecases.ListFixedStructures
@@ -99,7 +101,7 @@ func newHarness(t *testing.T) *harness {
 		Metrics: h.metrics, GLNs: h.glns,
 	}
 	h.getSlot = &usecases.GetLocationSlot{Slots: h.slots}
-	h.getLocationClassification = &usecases.GetLocationClassification{Slots: h.slots, Zones: h.zones}
+	h.getLocationClassification = &usecases.GetLocationClassification{Slots: h.slots, Zones: h.zones, Aisles: h.aisles}
 	h.decommissionSlot = &usecases.DecommissionLocationSlot{Slots: h.slots, Events: h.publisher, Clock: h.clock}
 	h.importLayout = &usecases.ImportFacilityLayout{
 		Sites: h.sites, Zones: h.zones, Aisles: h.aisles, Slots: h.slots,
@@ -110,6 +112,8 @@ func newHarness(t *testing.T) *harness {
 	h.getZoneGrid = &usecases.GetZoneGrid{Zones: h.zones, Aisles: h.aisles, Slots: h.slots}
 	h.setLocationGeometry = &usecases.SetLocationGeometry{Slots: h.slots, Events: h.publisher, Clock: h.clock}
 	h.declareHandlingUnit = &usecases.DeclareLocationHandlingUnit{Slots: h.slots, Events: h.publisher, Clock: h.clock}
+	h.takeOutOfService = &usecases.TakeLocationOutOfService{Slots: h.slots, Events: h.publisher, Clock: h.clock}
+	h.returnToService = &usecases.ReturnLocationToService{Slots: h.slots, Events: h.publisher, Clock: h.clock}
 	h.setAisleGeometry = &usecases.SetAisleGeometry{Aisles: h.aisles, Events: h.publisher, Clock: h.clock}
 	h.registerFixedStructure = &usecases.RegisterFixedStructure{Sites: h.sites, Structures: h.structures, Events: h.publisher, Clock: h.clock}
 	h.listFixedStructures = &usecases.ListFixedStructures{Sites: h.sites, Structures: h.structures}

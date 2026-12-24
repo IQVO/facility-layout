@@ -1,8 +1,10 @@
 # gremlins (github.com/go-gremlins/gremlins) configuration.
 #
-# Keeps local runs and the CI `mutation-fast` job byte-identical: both just run
-#   gremlins unleash ./internal/domain
-# and pick their workers / timeout / thresholds up from here.
+# Keeps local runs and the CI `mutation-fast` job byte-identical: both run
+#   make mutation
+# (gremlins unleash on each package in the Makefile's MUTATION_FAST_PKGS, then
+# on ./internal/domain) and pick their workers / timeout / thresholds up from
+# here. Each package must clear the thresholds on its own (MUTATION.md).
 #
 # Thresholds lock in TODAY's measured quality so a regression fails the build;
 # they are deliberately not aspirational (same posture as the 90% coverage gate

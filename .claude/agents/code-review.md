@@ -15,7 +15,12 @@ a finding away because "that's probably what was intended."
 3. Read `.claude/rules/domain-model.md` and `.claude/rules/architecture.md` (or this repo's equivalents) for
    its own vocabulary and hexagonal boundaries before judging anything "wrong" — a review that isn't grounded
    in THIS repo's own rules is opinion, not review.
-4. Report findings as WHAT / WHY / FIX, the same contract the harness's own sensors use (see HARNESS.md).
+4. Read the TEST changes before the production code, and more carefully. A test written to fit the code it
+   tests proves nothing about the requirement. Flag: an existing assertion edited or deleted without a
+   `changed because:` comment in the same file; a new test that only restates the implementation (same
+   constants, same branches, no independent expected value); a changed gate threshold. Run
+   `python3 scripts/harness/diff_guard.py --stats` for the numbers and quote them.
+5. Report findings as WHAT / WHY / FIX, the same contract the harness's own sensors use (see HARNESS.md).
    Group by severity (blocking / worth fixing / nit). Do not edit files yourself — a review subagent
    recommends, the calling session decides whether and how to act on it.
 

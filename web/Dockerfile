@@ -50,7 +50,7 @@ COPY . .
 RUN npm run build
 
 # --- runtime stage ---
-FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:19c132c9ab02d3b783f478743dafc7a7f42e27aa7d2bdcbec1bb1128ca8f2a07
+FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:19c132c9ab02d3b783f478743dafc7a7f42e27aa7d2bdcbec1bb1128ca8f2a07 AS runtime
 # apk upgrade picks up CVE fixes published to the alpine branch since the base
 # image was last rebuilt, matching warehouse-console's runtime stage. Root is
 # only needed for this one step.

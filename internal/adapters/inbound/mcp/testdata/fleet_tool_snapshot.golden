@@ -11,9 +11,13 @@ fulfillment-execution	find_claimable_work
 fulfillment-execution	get_fulfillment_throughput_report
 fulfillment-execution	get_on_time_to_cpt
 fulfillment-execution	get_queue_status
+fulfillment-execution	get_work_batch
 inventory-storage	check_availability
 inventory-storage	get_bin_occupancy
+inventory-storage	get_container
 inventory-storage	get_inventory_flow_accuracy_report
+inventory-storage	get_relocation
+inventory-storage	list_held_stock
 inventory-storage	revoke_reservation
 labor-performance	get_associate_scorecard
 labor-performance	get_labor_standard
@@ -28,6 +32,8 @@ process-path-management	list_process_paths
 wes-work-planning	get_backlog_telemetry
 wes-work-planning	get_rebalance_recommendation
 wes-work-planning	get_release_throughput_report
+wes-work-planning	peek_backlog_telemetry
+wes-work-planning	peek_rebalance_recommendation
 wes-work-planning	release_next_work
 workforce-management	assign_labor
 workforce-management	get_staffing_gap

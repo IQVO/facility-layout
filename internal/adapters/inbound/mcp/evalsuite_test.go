@@ -232,6 +232,7 @@ func (w *mcpEvalWorld) structuredField(field string) (any, error) {
 		return nil, fmt.Errorf("no tool result recorded")
 	}
 	obj, ok := w.h.lastCallResult.StructuredContent.(map[string]any)
+	obj = plainJSON(obj) // numbers as float64 (go-sdk 1.9)
 	if !ok {
 		return nil, fmt.Errorf("structured result is not an object: %+v", w.h.lastCallResult.StructuredContent)
 	}

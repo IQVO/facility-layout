@@ -58,7 +58,7 @@ job with no condition runs on every one of those events.
 | `evals-tests` (MCP evals: E1 schemas, E2 wire conformance, E3 behavioural, `internal/adapters/inbound/mcp`) | behaviour | computational | PR + push (`develop`, `main`) | yes | seconds |
 | `integration` (`go test -tags=integration ./... -race`; testcontainers, every suite boots its own Postgres/Kafka) | behaviour | computational | PR + push (`develop`, `main`) | yes | minutes |
 | `arch-test` (`go test ./internal/architecture/...`: arch-go + 15 fitness test files, see below) | architecture fitness | computational | PR + push (`develop`, `main`) | yes | seconds |
-| `mutation-fast` (gremlins on `./internal/domain`; efficacy > 89%, mutant coverage > 95%) | maintainability | computational | PR + push (`develop`, `main`) | yes | ~1-3 min |
+| `mutation-fast` (`make mutation`: gremlins per domain package in `MUTATION_FAST_PKGS`, then `./internal/domain`; efficacy > 89%, mutant coverage > 95%) | maintainability | computational | PR + push (`develop`, `main`) | yes | ~1-3 min |
 | `vuln` (govulncheck, deps + stdlib) | maintainability | computational | PR + push (`develop`, `main`) | yes | seconds |
 | `api-lint` (Spectral, `--fail-severity=warn`, on `apis/openapi-reports.yaml`, `apis/openapi.yaml`) | maintainability | computational | PR + push (`develop`, `main`) | yes | seconds |
 | `docs-api-drift` (in `docs/`: `npm run gen-api-docs`, fails if the committed API reference differs) | maintainability | computational | PR + push (`develop`, `main`) | yes | seconds |
@@ -71,7 +71,6 @@ job with no condition runs on every one of those events.
 | `CodeQL` (`.github/workflows/codeql.yml`) | maintainability | computational | PR + push (`develop`, `main`; docs-only changes skipped), weekly schedule | yes | minutes |
 | `Scorecard` (`.github/workflows/scorecard.yml`) | maintainability | computational | push to `develop`, weekly schedule | no | minutes |
 | `docs` build (`.github/workflows/docs.yml`) | maintainability | computational | PR touching `docs/**` (build only); push to `main` publishes GitHub Pages | yes (PR build) | minutes |
-| AI review (`.github/workflows/ai-review.yml`) | architecture fitness / behaviour | **inferential** | PR into `develop` touching domain, application, `apis/` or `charts/` | no — advisory (no-ops without `ANTHROPIC_API_KEY`) | API spend |
 | `/code-review`, `/architecture-review`, `/domain-review` (`.claude/agents/*.md`) | architecture fitness / behaviour | **inferential** | invoked by hand, isolated subagent context | no | LLM cost per invocation |
 
 Not sensors, but in the same workflow: `docker-publish` (push to `main`, needs
@@ -133,7 +132,8 @@ failure mode the `drift` job's coverage-quality check is built to catch.
 
 In this repo: thresholds live in `.gremlins.yaml` (efficacy
 89, mutant coverage 95); the blocking
-`mutation-fast` job runs `gremlins unleash ./internal/domain`; the weekly `mutation`
+`mutation-fast` job runs `make mutation` (each package in the Makefile's `MUTATION_FAST_PKGS`, then
+`./internal/domain`); the weekly `mutation`
 job runs the whole `./internal/domain`. Locally: `make mutation`.
 
 **gremlins fails when the measured value is `<=` the configured threshold**
@@ -173,7 +173,6 @@ OpenCode and Codex.
 | Guide freshness | `scripts/harness/guide_lint.py` / `make guide-lint` (CI job `guide-lint`) | CPU, ms | PR |
 | Red-sensor loop | `scripts/harness/red_issue.py` steps in the scheduled `mutation` and `drift` jobs -> `harness:red` issue | none | weekly |
 | Fleet-rule drift | `scripts/harness/fleet_drift.py` (fails if `.claude/rules/fleet/*.md` differ from the canonical IQVO/warehouse-docs copy; needs `gh`) | gh calls | on demand / template sync |
-| Advisory AI review | `.github/workflows/ai-review.yml` (needs `ANTHROPIC_API_KEY`; no-ops without it) | API spend | PR into develop |
 
 Rules live ONLY in `hook.py`; the three adapters translate events and cannot
 drift. The hooks block pushes to develop/main, `--no-verify`, force-push,

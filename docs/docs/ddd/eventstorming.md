@@ -61,7 +61,7 @@ flowchart LR
     P1["Parent must exist<br/>and be Active"]:::policy
     X1["inventory-storage<br/>facilitycache"]:::external
     R1["Site layout / Zone grid"]:::readmodel
-    H1["No use case decommissions<br/>a Site, Zone or Aisle<br/>or sets UnderMaintenance"]:::hotspot
+    H1["No use case decommissions<br/>a Site, Zone or Aisle<br/>(decommission is one-way, ADR 0005)"]:::hotspot
 
     OP --> C1 --> G1 --> E1
     E1 --> P1
@@ -235,7 +235,7 @@ Source: `internal/application/usecases/decommission_location_slot.go`,
 | RegisterLocationSlot, ImportFacilityLayout, DecommissionLocationSlot | Command | `register_location_slot.go`, `import_facility_layout.go`, `decommission_location_slot.go` |
 | SetLocationGeometry, SetAisleGeometry, RegisterCrossAisle, RegisterFixedStructure | Command | `set_location_geometry.go`, `set_aisle_geometry.go`, `register_cross_aisle.go`, `register_fixed_structure.go` |
 | Site, Zone, Aisle, CrossAisle, LocationSlot, LocationType, PlacementRule, FixedStructure | Aggregate | `internal/domain/site`, `zone`, `aisle`, `slot`, `placement`, `structure` |
-| 15 events | Domain Event | `internal/domain/shared/events.go` |
+| 19 events | Domain Event | `internal/domain/shared/events.go`, `zone_traffic_mode_events.go`, `access_profile_events.go`, `out_of_service_events.go` |
 | Parent must exist and be Active / Chain of custody | Policy | `RegisterZone`, `RegisterAisle`, `RegisterLocationSlot.resolveChain` |
 | Placement rules | Policy | `placement.RuleSet.Check` |
 | Role needs dockFlow / activities / capacity | Policy | `slot.NewFunctionalAttributes`, `LocationRole.RequiresCapacity` |
@@ -245,7 +245,7 @@ Source: `internal/application/usecases/decommission_location_slot.go`,
 | Site layout, Zone grid, Locations by role, Zone travel graph, Travel distance | Read Model | `get_site_layout.go`, `get_zone_grid.go`, `reads.go`, `get_zone_travel_graph.go`, `estimate_travel_distance.go` |
 | Catalog growth report | Read Model | `cmd/facility-projector`, `catalog_growth_rollup` |
 | inventory-storage, inbound-receiving, dock-scheduling, yard-management, outbound-shipping, slotting-optimization, pick-face-replenishment, task-interleaving, warehouse-planning, network-inventory-planning (Kafka), wes-work-planning, fulfillment-execution (REST), warehouse-ops-agent (MCP) | External System | see [Context map](../ecosystem/context-map.md) |
-| H1 nothing decommissions Site/Zone/Aisle or sets UnderMaintenance | Hotspot | `internal/domain/shared/enums.go` (UnderMaintenance comment); only `DecommissionLocationSlot` calls a `Decommission` method |
+| H1 nothing decommissions a Site, Zone or Aisle | Hotspot | only `DecommissionLocationSlot` calls a `Decommission` method. Rule: decommission is one-way ([ADR 0005](../adr/0005-one-way-decommission.md)). A location taken out of service for a while is `UnderMaintenance` with a recorded period and returns to `Active` (`TakeLocationOutOfService` / `ReturnLocationToService`, [ADR 0052](../adr/0052-location-out-of-service.md)) |
 | H2 no routed cross-zone path | Hotspot | `estimate_travel_distance.go` (`crossZoneBeeline`), [ADR 0017](../adr/0017-geometry-and-travel-graph.md) |
 | H3 cross-aisle edges always estimated | Hotspot | `travel.crossAisleDistance` |
 | H4 FixedStructure not an obstacle | Hotspot | `internal/domain/structure/fixed_structure.go` package comment ("in a later phase") |

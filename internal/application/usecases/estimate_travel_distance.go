@@ -61,7 +61,7 @@ func (uc *EstimateTravelDistance) Execute(ctx context.Context, from, to shared.L
 		return crossZoneBeeline(fromSlot, toSlot)
 	}
 
-	graph, err := buildZoneGraph(ctx, uc.Zones, uc.Aisles, uc.Slots, uc.CrossAisles, from.ZoneID())
+	graph, _, err := buildZoneGraph(ctx, uc.Zones, uc.Aisles, uc.Slots, uc.CrossAisles, from.ZoneID())
 	if err != nil {
 		return nil, err
 	}

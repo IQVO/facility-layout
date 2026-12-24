@@ -2,12 +2,12 @@
 id: domain-events
 title: Domain events
 sidebar_label: Domain events
-description: The fifteen past-tense facts this context publishes, their CloudEvents type convention, their payload shapes, and who consumes them.
+description: The nineteen past-tense facts this context publishes, their CloudEvents type convention, their payload shapes, and who consumes them.
 ---
 
 # Domain events
 
-This bounded context emits fifteen past-tense domain events. Together they are
+This bounded context emits nineteen past-tense domain events. Together they are
 its **Published Language** — the vocabulary downstream Conformists key off.
 
 :::info[Published to Kafka, specified in AsyncAPI]
@@ -18,7 +18,7 @@ call, to the separate `warehouse.facility.analytics` topic that feeds the
 [analytical data product](../analytics/catalog-growth-report.md)
 ([ADR 0010](../adr/0010-analytical-data-product.md)). The integration topic,
 its CloudEvents 1.0 envelope
-([ADR 0024](../adr/0024-cloudevents-mandatory-envelope.md)) and all fifteen messages are specified in
+([ADR 0024](../adr/0024-cloudevents-mandatory-envelope.md)) and all nineteen messages are specified in
 [`apis/asyncapi.yaml`](https://github.com/IQVO/facility-layout/blob/main/apis/asyncapi.yaml)
 (AsyncAPI 2.6.0).
 
@@ -54,11 +54,15 @@ com.warehouse.wms.facility-layout.site.SiteRegistered
 com.warehouse.wms.facility-layout.site.SiteCapabilityChanged
 com.warehouse.wms.facility-layout.site.SiteRoleChanged
 com.warehouse.wms.facility-layout.zone.ZoneRegistered
+com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared
 com.warehouse.wms.facility-layout.aisle.AisleRegistered
+com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared
 com.warehouse.wms.facility-layout.locationtype.LocationTypeRegistered
 com.warehouse.wms.facility-layout.placementrule.PlacementRuleDefined
 com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered
 com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned
+com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService
+com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService
 com.warehouse.wms.facility-layout.locationslot.FacilityLayoutImported
 com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared
 com.warehouse.wms.facility-layout.locationslot.LocationGeometryUpdated
@@ -98,7 +102,7 @@ Every event embeds the same base, serialized as:
 `time.Now()` inside the domain — which is what makes event timestamps
 deterministic in tests.
 
-## The fifteen events
+## The nineteen events
 
 ### SiteRegistered
 
@@ -160,6 +164,27 @@ A behavioral zone was added inside a Site's area.
 | `hazmat` | boolean |
 | `gln` | string — the zone's GS1 Global Location Number; omitted when none was recorded (additive, [ADR 0045](../adr/0045-gs1-location-identity.md)) |
 
+The event never carries a traffic mode: a zone is always registered
+`PEDESTRIAN` and its mode is declared after ([ADR 0049](../adr/0049-zone-traffic-mode.md)).
+
+### ZoneTrafficModeDeclared
+
+A zone's traffic mode — who may work in it — was declared or changed
+([ADR 0049](../adr/0049-zone-traffic-mode.md)), raised by
+`PUT /zones/{zoneId}/traffic-mode` (use case `DeclareZoneTrafficMode`) once per
+real change; declaring the mode the zone already has publishes nothing. Keyed by
+`zoneId` like its `ZoneRegistered`, so it lands on the zone's partition after it.
+A structural fact about the building, not a safety function: the fleet controller
+decides who goes where.
+
+| Field | Type |
+|---|---|
+| `zoneId` | string (`WH1-STOR-AMB`) — the same identifier as in `ZoneRegistered` |
+| `siteCode` | string |
+| `trafficMode` | `PEDESTRIAN` \| `ROBOT_ONLY` \| `SHARED` — the mode the zone now has |
+| `previousTrafficMode` | `PEDESTRIAN` \| `ROBOT_ONLY` \| `SHARED` — the mode it had before (`PEDESTRIAN` for a first declaration) |
+| `declaredAt` | string — RFC 3339 instant, equals `occurredAt` |
+
 ### AisleRegistered
 
 A physical corridor was added inside a Zone.
@@ -174,6 +199,36 @@ A physical corridor was added inside a Zone.
 
 This is the event a travel-path consumer cares about most: `sequenceHint`
 and `direction` are the two structural inputs to walk-order reasoning.
+
+### AisleAccessProfileDeclared
+
+An aisle's access profile (how its levels are reached) was declared, replaced
+or cleared ([ADR 0054](../adr/0054-aisle-access-profile.md)), raised by
+`PUT /zones/{zoneId}/aisles/{aisleCode}/access-profile` (use case
+`DeclareAisleAccessProfile`) once per real change; declaring the profile the
+aisle already has publishes nothing. Keyed by `aisleId` like its
+`AisleRegistered`, so it lands on the aisle's partition after it. A structural
+fact about the racking: nothing is enforced here, a consumer decides what a
+class means for the work it plans.
+
+The event is a **full-state replacement**: a consumer replaces its row for
+`aisleId` with exactly what the event carries, and an event with neither
+`accessClass` nor `levelAccess` means the profile was cleared (delete the row).
+The class of one location is `levelAccess[level] ?? accessClass`, where `level`
+is the sixth segment of its location code; `FLOOR` means anyone can reach it,
+so a consumer derives no requirement from it.
+
+| Field | Type |
+|---|---|
+| `aisleId` | string (`WH1-STOR-AMB-A07`), the same identifier as in `AisleRegistered` |
+| `zoneId` | string |
+| `siteCode` | string |
+| `accessClass` | `FLOOR` \| `STEP` \| `LIFT_LOW` \| `LIFT_HIGH` \| `VNA`: the aisle's default class; omitted when none |
+| `levelAccess` | object: level segment (`01`, `06`; at most 64 keys of `[A-Z0-9]+`) to class; omitted when none |
+| `declaredAt` | string, RFC 3339 instant, equals `occurredAt` |
+
+`AisleRegistered` never carries a profile: an aisle is registered without one
+and declares it after.
 
 ### LocationTypeRegistered
 
@@ -235,6 +290,36 @@ stop offering that location for new work.
 | Field | Type |
 |---|---|
 | `locationCode` | string |
+
+### LocationSlotTakenOutOfService
+
+A slot (a storage location, a dock door) stopped taking work for a while
+([ADR 0052](../adr/0052-location-out-of-service.md)). Its status moved
+`Active` -> `UnderMaintenance`. It is **not** a retirement:
+`LocationSlotDecommissioned` stays the one-way fact (ADR 0005). It is also
+written once, at boot, for every slot stored `UnderMaintenance` before periods
+were recorded, with reason `OTHER` and `since` = the announcement
+([ADR 0053](../adr/0053-announce-slots-stored-under-maintenance.md)).
+
+| Field | Type |
+|---|---|
+| `locationCode` | string |
+| `reason` | string — `REPAIR`, `CLEANING`, `DAMAGE`, `INSPECTION` or `OTHER` |
+| `since` | string — RFC 3339 instant, equals `occurredAt` |
+| `expectedBackAt` | string — RFC 3339 instant, optional; an estimate only |
+
+### LocationSlotReturnedToService
+
+A slot that was out of service takes work again (ADR 0052). Its status moved
+`UnderMaintenance` -> `Active`. Retiring an out-of-service slot emits only
+`LocationSlotDecommissioned`, never this event.
+
+| Field | Type |
+|---|---|
+| `locationCode` | string |
+| `reason` | string — the reason of the period that ended; `OTHER` for a slot stored `UnderMaintenance` before periods were recorded |
+| `outOfServiceSince` | string — RFC 3339 instant, optional; omitted when the start is unknown |
+| `returnedAt` | string — RFC 3339 instant, equals `occurredAt` |
 
 ### FacilityLayoutImported
 
@@ -333,11 +418,15 @@ site would need an additive `siteCode` (a contract change) for no benefit
 | `com.warehouse.wms.facility-layout.site.SiteCapabilityChanged` | `site_code` | `site_code` | `ChangeSiteTransferCapability` | `network-inventory-planning` (`site_capability` read model); own projector ignores it |
 | `com.warehouse.wms.facility-layout.site.SiteRoleChanged` | `siteCode` | `siteCode` | `ChangeSiteRole` | none; own projector ignores it |
 | `com.warehouse.wms.facility-layout.zone.ZoneRegistered` | `zoneId` | `zoneId` | `RegisterZone`, `ImportFacilityLayout` | `inventory-storage`, `slotting-optimization`, `pick-face-replenishment`, `task-interleaving`, `dock-scheduling`, `yard-management`, `outbound-shipping`, own projector |
+| `com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared` | `zoneId` | `zoneId` | `DeclareZoneTrafficMode` | none yet; own projector ignores it |
 | `com.warehouse.wms.facility-layout.aisle.AisleRegistered` | `aisleId` | `aisleId` | `RegisterAisle`, `ImportFacilityLayout` | own projector |
+| `com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared` | `aisleId` | `aisleId` | `DeclareAisleAccessProfile` | none yet; own projector ignores it |
 | `com.warehouse.wms.facility-layout.locationtype.LocationTypeRegistered` | `locationType` | `locationType` | `RegisterLocationType` | own projector |
 | `com.warehouse.wms.facility-layout.placementrule.PlacementRuleDefined` | `ruleId` | `ruleId` | `DefinePlacementRule` | own projector |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered` | `locationCode` | `locationCode` | `RegisterLocationSlot`, `ImportFacilityLayout` | `inventory-storage`, `warehouse-planning`, `inbound-receiving`, `slotting-optimization`, `pick-face-replenishment`, `task-interleaving`, `dock-scheduling`, `yard-management`, `outbound-shipping`, own projector |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned` | `locationCode` | `locationCode` | `DecommissionLocationSlot` | `inventory-storage`, `warehouse-planning`, `inbound-receiving`, `slotting-optimization`, `pick-face-replenishment`, `task-interleaving`, `dock-scheduling`, `yard-management`, own projector |
+| `com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService` | `locationCode` | `locationCode` | `TakeLocationOutOfService`, `AnnounceLegacyOutOfServiceSlots` (ADR 0053) | `inventory-storage` (facility cache: no new stock into the bin while it is out, its ADR 0060) |
+| `com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService` | `locationCode` | `locationCode` | `ReturnLocationToService` | `inventory-storage` (facility cache: ends the period, its ADR 0060) |
 | `com.warehouse.wms.facility-layout.locationslot.FacilityLayoutImported` | event `id` (batch outcome, no aggregate) | `layout-import` | `ImportFacilityLayout` | own projector |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared` | `locationCode` | `locationCode` | `DeclareLocationHandlingUnit` | `inventory-storage` |
 | `com.warehouse.wms.facility-layout.locationslot.LocationGeometryUpdated` | `locationCode` | `locationCode` | `SetLocationGeometry`, `ImportFacilityLayout` | `task-interleaving` |
@@ -345,7 +434,7 @@ site would need an additive `siteCode` (a contract change) for no benefit
 | `com.warehouse.wms.facility-layout.structure.FixedStructureRegistered` | `structureId` | `structureId` | `RegisterFixedStructure` | none |
 | `com.warehouse.wms.facility-layout.crossaisle.CrossAisleRegistered` | `zoneId/fromAisle-toAisle@atBay` | `zoneId/fromAisle-toAisle@atBay` | `RegisterCrossAisle` | none |
 
-Source: `internal/domain/shared/events.go`,
+Source: `internal/domain/shared/events.go`, `internal/domain/shared/access_profile_events.go`,
 `internal/adapters/outbound/kafka/publisher.go` (`aggregateKey`,
 `partitionKey`, `SubjectOf`), `internal/adapters/inbound/kafka/analytics_consumer.go`.
 
@@ -358,11 +447,16 @@ Source: `internal/domain/shared/events.go`,
 | `PublishSiteCapabilityHeartbeats` (timer, not a route) | `SiteCapabilityChanged` heartbeat per active declared site every `SITE_CAPABILITY_HEARTBEAT_INTERVAL` ([ADR 0041](../adr/0041-site-capability-heartbeat.md)) |
 | `ChangeSiteRole` | `SiteRoleChanged` (only when the role changed) |
 | `RegisterZone` | `ZoneRegistered` |
+| `DeclareZoneTrafficMode` | `ZoneTrafficModeDeclared` (only when the mode changes) |
 | `RegisterAisle` | `AisleRegistered` |
+| `DeclareAisleAccessProfile` | `AisleAccessProfileDeclared` (only when the profile changes; clearing a profile is a change) |
 | `RegisterLocationType` | `LocationTypeRegistered` |
 | `DefinePlacementRule` | `PlacementRuleDefined` |
 | `RegisterLocationSlot` | `LocationSlotRegistered` |
 | `DecommissionLocationSlot` | `LocationSlotDecommissioned` |
+| `TakeLocationOutOfService` | `LocationSlotTakenOutOfService` |
+| `AnnounceLegacyOutOfServiceSlots` | `LocationSlotTakenOutOfService` (once per slot stored UnderMaintenance with no period, ADR 0053) |
+| `ReturnLocationToService` | `LocationSlotReturnedToService` |
 | `ImportFacilityLayout` | per row: `SiteRegistered` / `ZoneRegistered` / `AisleRegistered` for each parent it creates on first sight, `LocationSlotRegistered` for each successful slot, `LocationGeometryUpdated` when the row carries geometry; then exactly one `FacilityLayoutImported` for the whole call |
 | `SetLocationGeometry` | `LocationGeometryUpdated` |
 | `DeclareLocationHandlingUnit` | `LocationSlotHandlingUnitDeclared` |
@@ -410,6 +504,6 @@ the Kafka adapters were a purely additive change.
 No other service consumes either topic today: ten contexts read
 `warehouse.facility.events` (the rows above) and only this repository's
 `facility-projector` reads `warehouse.facility.analytics`. `AisleGeometryUpdated`,
-`FixedStructureRegistered` and `CrossAisleRegistered` are Published Language
-with no consumer yet (`LocationGeometryUpdated` is applied by
+`FixedStructureRegistered`, `CrossAisleRegistered` and `AisleAccessProfileDeclared`
+are Published Language with no consumer yet (`LocationGeometryUpdated` is applied by
 `task-interleaving` only).

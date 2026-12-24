@@ -31,11 +31,11 @@ func NewZoneRepo(pool *pgxpool.Pool) *ZoneRepo {
 // of the two concurrent creations always loses here.
 func (r *ZoneRepo) Create(ctx context.Context, z *zone.Zone) error {
 	tag, err := querierFrom(ctx, r.pool).Exec(ctx, `
-		INSERT INTO zones (id, site_code, area_code, zone_code, temperature_class, hazmat, status, bay_pitch_m, level_pitch_m, gln)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		INSERT INTO zones (id, site_code, area_code, zone_code, temperature_class, hazmat, status, bay_pitch_m, level_pitch_m, gln, traffic_mode)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (id) DO NOTHING
 	`, z.ID(), z.SiteCode(), z.AreaCode(), z.ZoneCode(), string(z.TemperatureClass()), z.Hazmat(), string(z.Status()),
-		nullablePitch(rawBayPitch(z)), nullablePitch(rawLevelPitch(z)), nullableGLN(z.GLN()))
+		nullablePitch(rawBayPitch(z)), nullablePitch(rawLevelPitch(z)), nullableGLN(z.GLN()), string(z.TrafficMode()))
 	if err != nil {
 		return err
 	}
@@ -47,19 +47,21 @@ func (r *ZoneRepo) Create(ctx context.Context, z *zone.Zone) error {
 
 // Save upserts the zone. bay_pitch_m/level_pitch_m persist as NULL when
 // unset (ADR-0017) — 0 the domain sentinel for "use the default", never a
-// literal zero pitch.
+// literal zero pitch. traffic_mode (ADR-0049) is upserted with the rest:
+// it is the one zone attribute a command changes after registration.
 func (r *ZoneRepo) Save(ctx context.Context, z *zone.Zone) error {
 	_, err := querierFrom(ctx, r.pool).Exec(ctx, `
-		INSERT INTO zones (id, site_code, area_code, zone_code, temperature_class, hazmat, status, bay_pitch_m, level_pitch_m, gln)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		INSERT INTO zones (id, site_code, area_code, zone_code, temperature_class, hazmat, status, bay_pitch_m, level_pitch_m, gln, traffic_mode)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (id) DO UPDATE SET
 			temperature_class = EXCLUDED.temperature_class,
 			hazmat = EXCLUDED.hazmat,
 			status = EXCLUDED.status,
 			bay_pitch_m = EXCLUDED.bay_pitch_m,
-			level_pitch_m = EXCLUDED.level_pitch_m
+			level_pitch_m = EXCLUDED.level_pitch_m,
+			traffic_mode = EXCLUDED.traffic_mode
 	`, z.ID(), z.SiteCode(), z.AreaCode(), z.ZoneCode(), string(z.TemperatureClass()), z.Hazmat(), string(z.Status()),
-		nullablePitch(rawBayPitch(z)), nullablePitch(rawLevelPitch(z)), nullableGLN(z.GLN()))
+		nullablePitch(rawBayPitch(z)), nullablePitch(rawLevelPitch(z)), nullableGLN(z.GLN()), string(z.TrafficMode()))
 	return err
 }
 
@@ -69,23 +71,24 @@ func (r *ZoneRepo) FindByID(ctx context.Context, id string) (*zone.Zone, error) 
 	var hazmat bool
 	var bayPitchM, levelPitchM *float64
 	var gln *string
+	var trafficMode string
 	err := querierFrom(ctx, r.pool).QueryRow(ctx, `
-		SELECT site_code, area_code, zone_code, temperature_class, hazmat, status, bay_pitch_m, level_pitch_m, gln
+		SELECT site_code, area_code, zone_code, temperature_class, hazmat, status, bay_pitch_m, level_pitch_m, gln, traffic_mode
 		FROM zones WHERE id = $1
-	`, id).Scan(&siteCode, &areaCode, &zoneCode, &temperatureClass, &hazmat, &status, &bayPitchM, &levelPitchM, &gln)
+	`, id).Scan(&siteCode, &areaCode, &zoneCode, &temperatureClass, &hazmat, &status, &bayPitchM, &levelPitchM, &gln, &trafficMode)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return rehydrateZone(siteCode, areaCode, zoneCode, temperatureClass, hazmat, status, bayPitchM, levelPitchM, gln)
+	return rehydrateZone(siteCode, areaCode, zoneCode, temperatureClass, hazmat, status, bayPitchM, levelPitchM, gln, trafficMode)
 }
 
 // ListBySite returns every zone in a site, ordered by id.
 func (r *ZoneRepo) ListBySite(ctx context.Context, siteCode string) ([]*zone.Zone, error) {
 	rows, err := querierFrom(ctx, r.pool).Query(ctx, `
-		SELECT site_code, area_code, zone_code, temperature_class, hazmat, status, bay_pitch_m, level_pitch_m, gln
+		SELECT site_code, area_code, zone_code, temperature_class, hazmat, status, bay_pitch_m, level_pitch_m, gln, traffic_mode
 		FROM zones WHERE site_code = $1 ORDER BY id
 	`, siteCode)
 	if err != nil {
@@ -99,10 +102,11 @@ func (r *ZoneRepo) ListBySite(ctx context.Context, siteCode string) ([]*zone.Zon
 		var hazmat bool
 		var bayPitchM, levelPitchM *float64
 		var gln *string
-		if err := rows.Scan(&site, &areaCode, &zoneCode, &temperatureClass, &hazmat, &status, &bayPitchM, &levelPitchM, &gln); err != nil {
+		var trafficMode string
+		if err := rows.Scan(&site, &areaCode, &zoneCode, &temperatureClass, &hazmat, &status, &bayPitchM, &levelPitchM, &gln, &trafficMode); err != nil {
 			return nil, err
 		}
-		z, err := rehydrateZone(site, areaCode, zoneCode, temperatureClass, hazmat, status, bayPitchM, levelPitchM, gln)
+		z, err := rehydrateZone(site, areaCode, zoneCode, temperatureClass, hazmat, status, bayPitchM, levelPitchM, gln, trafficMode)
 		if err != nil {
 			return nil, err
 		}
@@ -111,7 +115,7 @@ func (r *ZoneRepo) ListBySite(ctx context.Context, siteCode string) ([]*zone.Zon
 	return out, rows.Err()
 }
 
-func rehydrateZone(siteCode, areaCode, zoneCode, temperatureClass string, hazmat bool, status string, bayPitchM, levelPitchM *float64, gln *string) (*zone.Zone, error) {
+func rehydrateZone(siteCode, areaCode, zoneCode, temperatureClass string, hazmat bool, status string, bayPitchM, levelPitchM *float64, gln *string, trafficMode string) (*zone.Zone, error) {
 	tc, err := shared.ParseTemperatureClass(temperatureClass)
 	if err != nil {
 		return nil, err
@@ -120,7 +124,13 @@ func rehydrateZone(siteCode, areaCode, zoneCode, temperatureClass string, hazmat
 	if err != nil {
 		return nil, err
 	}
-	z := zone.RehydrateZone(siteCode, areaCode, zoneCode, tc, hazmat, st, floatOrZero(bayPitchM), floatOrZero(levelPitchM))
+	// traffic_mode is NOT NULL (ADR-0049), so a stored value always parses;
+	// an unparsable one is a corrupt row and must not read as PEDESTRIAN.
+	tm, err := shared.ParseTrafficMode(trafficMode)
+	if err != nil {
+		return nil, err
+	}
+	z := zone.RehydrateZone(siteCode, areaCode, zoneCode, tc, hazmat, st, floatOrZero(bayPitchM), floatOrZero(levelPitchM)).WithPersistedTrafficMode(tm)
 	if gln != nil {
 		z.WithPersistedGLN(shared.GLN(*gln))
 	}

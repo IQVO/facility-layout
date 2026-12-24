@@ -2,7 +2,9 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -24,7 +26,8 @@ func NewAisleRepo(pool *pgxpool.Pool) *AisleRepo {
 
 const aisleColumns = `zone_id, aisle_code, sequence_hint, direction, status,
 	centreline_start_x_m, centreline_start_y_m, centreline_start_z_m,
-	centreline_end_x_m, centreline_end_y_m, centreline_end_z_m`
+	centreline_end_x_m, centreline_end_y_m, centreline_end_z_m,
+	access_class, level_access`
 
 // Create inserts a NEW aisle and refuses to create over an existing one
 // (ADR-0047): ON CONFLICT DO NOTHING affects 0 rows exactly when the id —
@@ -36,17 +39,23 @@ const aisleColumns = `zone_id, aisle_code, sequence_hint, direction, status,
 // (SetAisleGeometry).
 func (r *AisleRepo) Create(ctx context.Context, a *aisle.Aisle) error {
 	centreline := a.Centreline()
+	accessClass, levelAccess, err := accessProfileColumns(a.AccessProfile())
+	if err != nil {
+		return err
+	}
 	tag, err := querierFrom(ctx, r.pool).Exec(ctx, `
 		INSERT INTO aisles (
 			id, zone_id, aisle_code, sequence_hint, direction, status,
 			centreline_start_x_m, centreline_start_y_m, centreline_start_z_m,
-			centreline_end_x_m, centreline_end_y_m, centreline_end_z_m
+			centreline_end_x_m, centreline_end_y_m, centreline_end_z_m,
+			access_class, level_access
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		ON CONFLICT (id) DO NOTHING
 	`, a.ID(), a.ZoneID(), a.AisleCode(), a.SequenceHint(), string(a.Direction()), string(a.Status()),
 		nullableSegmentStartX(centreline), nullableSegmentStartY(centreline), nullableSegmentStartZ(centreline),
-		nullableSegmentEndX(centreline), nullableSegmentEndY(centreline), nullableSegmentEndZ(centreline))
+		nullableSegmentEndX(centreline), nullableSegmentEndY(centreline), nullableSegmentEndZ(centreline),
+		accessClass, levelAccess)
 	if err != nil {
 		return err
 	}
@@ -56,16 +65,25 @@ func (r *AisleRepo) Create(ctx context.Context, a *aisle.Aisle) error {
 	return nil
 }
 
-// Save upserts the aisle.
+// Save upserts the aisle's own facts. The access profile (ADR-0054) is
+// written only by the INSERT arm, for an aisle that does not exist yet; the
+// UPDATE arm leaves access_class and level_access alone, because the profile
+// has its own write path (SaveAccessProfile) and an update that loaded the
+// aisle before a declaration must never revert it. Aisles carry no version.
 func (r *AisleRepo) Save(ctx context.Context, a *aisle.Aisle) error {
 	centreline := a.Centreline()
-	_, err := querierFrom(ctx, r.pool).Exec(ctx, `
+	accessClass, levelAccess, err := accessProfileColumns(a.AccessProfile())
+	if err != nil {
+		return err
+	}
+	_, err = querierFrom(ctx, r.pool).Exec(ctx, `
 		INSERT INTO aisles (
 			id, zone_id, aisle_code, sequence_hint, direction, status,
 			centreline_start_x_m, centreline_start_y_m, centreline_start_z_m,
-			centreline_end_x_m, centreline_end_y_m, centreline_end_z_m
+			centreline_end_x_m, centreline_end_y_m, centreline_end_z_m,
+			access_class, level_access
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		ON CONFLICT (id) DO UPDATE SET
 			sequence_hint = EXCLUDED.sequence_hint,
 			direction = EXCLUDED.direction,
@@ -78,8 +96,32 @@ func (r *AisleRepo) Save(ctx context.Context, a *aisle.Aisle) error {
 			centreline_end_z_m = EXCLUDED.centreline_end_z_m
 	`, a.ID(), a.ZoneID(), a.AisleCode(), a.SequenceHint(), string(a.Direction()), string(a.Status()),
 		nullableSegmentStartX(centreline), nullableSegmentStartY(centreline), nullableSegmentStartZ(centreline),
-		nullableSegmentEndX(centreline), nullableSegmentEndY(centreline), nullableSegmentEndZ(centreline))
+		nullableSegmentEndX(centreline), nullableSegmentEndY(centreline), nullableSegmentEndZ(centreline),
+		accessClass, levelAccess)
 	return err
+}
+
+// SaveAccessProfile replaces the stored access profile of the aisle and
+// nothing else (ADR-0054): the UPDATE names only the two profile columns, so
+// it cannot revert a geometry or status written since the caller loaded the
+// aisle, and Save cannot revert it. ports.ErrNotFound when no row matches;
+// it never creates one. Two racing declarations are last-writer-wins, which
+// is sound because each carries the whole profile.
+func (r *AisleRepo) SaveAccessProfile(ctx context.Context, a *aisle.Aisle) error {
+	accessClass, levelAccess, err := accessProfileColumns(a.AccessProfile())
+	if err != nil {
+		return err
+	}
+	tag, err := querierFrom(ctx, r.pool).Exec(ctx, `
+		UPDATE aisles SET access_class = $2, level_access = $3 WHERE id = $1
+	`, a.ID(), accessClass, levelAccess)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ports.ErrNotFound
+	}
+	return nil
 }
 
 // FindByID returns the aisle, or (nil, nil) when it does not exist.
@@ -119,9 +161,11 @@ func scanAisle(row scanner) (*aisle.Aisle, error) {
 	var zoneID, aisleCode, direction, status string
 	var sequenceHint int
 	var startXM, startYM, startZM, endXM, endYM, endZM *float64
+	var accessClass *string
+	var levelAccess []byte
 
 	if err := row.Scan(&zoneID, &aisleCode, &sequenceHint, &direction, &status,
-		&startXM, &startYM, &startZM, &endXM, &endYM, &endZM); err != nil {
+		&startXM, &startYM, &startZM, &endXM, &endYM, &endZM, &accessClass, &levelAccess); err != nil {
 		return nil, err
 	}
 
@@ -137,7 +181,49 @@ func scanAisle(row scanner) (*aisle.Aisle, error) {
 	if err != nil {
 		return nil, err
 	}
-	return aisle.RehydrateAisle(zoneID, aisleCode, sequenceHint, dir, st, centreline), nil
+	profile, err := accessProfileFromColumns(accessClass, levelAccess)
+	if err != nil {
+		return nil, err
+	}
+	return aisle.RehydrateAisle(zoneID, aisleCode, sequenceHint, dir, st, centreline).WithPersistedAccessProfile(profile), nil
+}
+
+// accessProfileColumns maps a profile to its two nullable columns (ADR-0054):
+// NULL for an empty default and NULL for an empty level map, never an empty
+// object, so a never-declared aisle and a cleared one are the same row.
+func accessProfileColumns(p aisle.AccessProfile) (accessClass *string, levelAccess []byte, err error) {
+	if p.Default != "" {
+		c := string(p.Default)
+		accessClass = &c
+	}
+	if len(p.Levels) > 0 {
+		// encoding/json writes map keys sorted, so the stored text is stable.
+		if levelAccess, err = json.Marshal(p.Levels); err != nil {
+			return nil, nil, fmt.Errorf("encode level access: %w", err)
+		}
+	}
+	return accessClass, levelAccess, nil
+}
+
+// accessProfileFromColumns rebuilds a profile from its columns. Absent
+// columns are the zero profile (every row written before migration 0018).
+// A stored profile the domain would not have accepted — an unknown class, a
+// level key outside [A-Z0-9]+, more than the allowed entries — is a corrupt
+// row and is refused rather than read as something else.
+func accessProfileFromColumns(accessClass *string, levelAccess []byte) (aisle.AccessProfile, error) {
+	var p aisle.AccessProfile
+	if accessClass != nil {
+		p.Default = shared.AccessClass(*accessClass)
+	}
+	if levelAccess != nil {
+		if err := json.Unmarshal(levelAccess, &p.Levels); err != nil {
+			return aisle.AccessProfile{}, fmt.Errorf("decode level access: %w", err)
+		}
+	}
+	if err := p.Validate(); err != nil {
+		return aisle.AccessProfile{}, fmt.Errorf("stored access profile: %w", err)
+	}
+	return p, nil
 }
 
 // nullableSegmentStartX/Y/Z and nullableSegmentEndX/Y/Z return centreline's

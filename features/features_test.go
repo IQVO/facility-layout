@@ -69,9 +69,9 @@ type world struct {
 	// no HTTP surface: the scenario advances the clock and runs one pass.
 	clock     *memory.FixedClock
 	heartbeat *usecases.PublishSiteCapabilityHeartbeats
-	// sites, zones and slots give the lifecycle scenarios the one thing no
-	// REST command offers: a Site, Zone or slot that is Decommissioned or
-	// UnderMaintenance (the docs say v1 only reaches those by rehydration).
+	// sites, zones and slots give the lifecycle scenarios what no REST
+	// command offers: a Site or Zone that is Decommissioned, or an aisle or a
+	// slot stored UnderMaintenance with no recorded period (ADR-0052).
 	sites *memory.SiteRepo
 	zones *memory.ZoneRepo
 	slots *memory.SlotRepo
@@ -120,6 +120,7 @@ func (w *world) start() {
 		RegisterZone:                 &usecases.RegisterZone{Sites: sites, Zones: zones, Events: publisher, Clock: clock, GLNs: glns},
 		GetZone:                      &usecases.GetZone{Zones: zones},
 		ListZones:                    &usecases.ListZones{Sites: sites, Zones: zones},
+		DeclareZoneTrafficMode:       &usecases.DeclareZoneTrafficMode{Zones: zones, Events: publisher, Clock: clock},
 		RegisterAisle:                &usecases.RegisterAisle{Zones: zones, Aisles: aisles, Events: publisher, Clock: clock},
 		GetAisle:                     &usecases.GetAisle{Aisles: aisles},
 		ListAisles:                   &usecases.ListAisles{Zones: zones, Aisles: aisles},
@@ -135,7 +136,7 @@ func (w *world) start() {
 			Metrics: metrics,
 		},
 		GetLocationSlot:           &usecases.GetLocationSlot{Slots: slots},
-		GetLocationClassification: &usecases.GetLocationClassification{Slots: slots, Zones: zones},
+		GetLocationClassification: &usecases.GetLocationClassification{Slots: slots, Zones: zones, Aisles: aisles},
 		DecommissionLocationSlot:  &usecases.DecommissionLocationSlot{Slots: slots, Events: publisher, Clock: clock},
 		ImportFacilityLayout: &usecases.ImportFacilityLayout{
 			Sites: sites, Zones: zones, Aisles: aisles, Slots: slots,
@@ -147,7 +148,10 @@ func (w *world) start() {
 
 		ListLocationsByRole:         &usecases.ListLocationsByRole{Sites: sites, Zones: zones, Slots: slots},
 		SetLocationGeometry:         &usecases.SetLocationGeometry{Slots: slots, Events: publisher, Clock: clock},
+		DeclareAisleAccessProfile:   &usecases.DeclareAisleAccessProfile{Zones: zones, Aisles: aisles, Events: publisher, Clock: clock},
 		DeclareLocationHandlingUnit: &usecases.DeclareLocationHandlingUnit{Slots: slots, Events: publisher, Clock: clock},
+		TakeLocationOutOfService:    &usecases.TakeLocationOutOfService{Slots: slots, Events: publisher, Clock: clock},
+		ReturnLocationToService:     &usecases.ReturnLocationToService{Slots: slots, Events: publisher, Clock: clock},
 		SetAisleGeometry:            &usecases.SetAisleGeometry{Aisles: aisles, Events: publisher, Clock: clock},
 		RegisterFixedStructure:      &usecases.RegisterFixedStructure{Sites: sites, Structures: structures, Events: publisher, Clock: clock},
 		ListFixedStructures:         &usecases.ListFixedStructures{Sites: sites, Structures: structures},
@@ -1016,7 +1020,9 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	w.registerCapabilitySteps(sc)
 	w.registerSiteRoleSteps(sc)
 	w.registerIdentitySteps(sc)
+	w.registerAccessProfileSteps(sc)
 	w.registerRulesSteps(sc)
+	w.registerOutOfServiceSteps(sc)
 	w.registerAutomatedStorageSteps(sc)
 	sc.Step(`^the classification reports hazmat (true|false) and temperature class "([^"]*)"$`, w.theClassificationReports)
 }

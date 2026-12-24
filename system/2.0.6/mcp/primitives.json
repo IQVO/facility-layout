@@ -1,0 +1,761 @@
+{
+  "apiVersion": "warehouse/mcp-primitives/v1",
+  "server": "com.warehouse.wms/facility-layout",
+  "tools": [
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Compute the shortest travel distance, in metres, between two coded locations (ADR-0017). Within one zone it routes over the pure-domain travel graph, honouring one-way aisles and cross-aisle connections; the result is flagged estimated when any leg used a zone's bay pitch fallback instead of real geometry. Across zones there is no routed path (the travel graph is per zone): when BOTH locations have recorded position geometry it returns the straight-line distance between them, always flagged estimated; otherwise it refuses (does not guess). This reports MAP TOPOLOGY only, never travel time or congestion. Errors read '<slug>: detail', where slug is the stable problem slug the REST API uses for the same condition (for example site-not-found or malformed-location-code); an unexpected failure is reported as internal-error.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "the seven-segment location code to travel from, e.g. WH1-STOR-AMB-A07-01-01-A"
+          },
+          "to": {
+            "type": "string",
+            "description": "the seven-segment location code to travel to, e.g. WH1-STOR-AMB-A09-03-01-A"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "name": "estimate_travel_distance",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "metresM": {
+            "type": "number"
+          },
+          "estimated": {
+            "type": "boolean"
+          },
+          "route": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "aisleId": {
+                  "type": "string"
+                },
+                "bay": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "aisleId",
+                "bay"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "metresM",
+          "estimated",
+          "route"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Return the facility-layout 'Layout Catalog Growth & Change' report (slots registered/decommissioned, zones/aisles/location-types registered, placement rules defined, and bulk-import row tallies) for a time window, bucketed by day and optionally filtered by scope (a site code, a zone id, or the catalog-wide scope). Reads via the facility-reports REST service. Errors read '<slug>: detail', where slug is the stable problem slug the REST API uses for the same condition (for example site-not-found or malformed-location-code); an unexpected failure is reported as internal-error.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "start of the window, inclusive, RFC3339 (required)"
+          },
+          "to": {
+            "type": "string",
+            "description": "end of the window, exclusive, RFC3339 (required)"
+          },
+          "scope": {
+            "type": "string",
+            "description": "optional exact-match scope filter: a site code (e.g. WH1), a zone id (e.g. WH1-STOR-AMB), or omit for every scope"
+          },
+          "granularity": {
+            "type": "string",
+            "description": "optional time bucket granularity; only 'day' is supported (the default)"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_facility_catalog_growth_report",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "scope": {
+                  "type": "string"
+                },
+                "dayBucket": {
+                  "type": "string"
+                },
+                "sitesRegistered": {
+                  "type": "integer"
+                },
+                "zonesRegistered": {
+                  "type": "integer"
+                },
+                "aislesRegistered": {
+                  "type": "integer"
+                },
+                "locationTypesRegistered": {
+                  "type": "integer"
+                },
+                "placementRulesDefined": {
+                  "type": "integer"
+                },
+                "slotsRegistered": {
+                  "type": "integer"
+                },
+                "slotsDecommissioned": {
+                  "type": "integer"
+                },
+                "bulkImports": {
+                  "type": "integer"
+                },
+                "importRowsSubmitted": {
+                  "type": "integer"
+                },
+                "importRowsImported": {
+                  "type": "integer"
+                },
+                "importRowsRejected": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "scope",
+                "dayBucket",
+                "sitesRegistered",
+                "zonesRegistered",
+                "aislesRegistered",
+                "locationTypesRegistered",
+                "placementRulesDefined",
+                "slotsRegistered",
+                "slotsDecommissioned",
+                "bulkImports",
+                "importRowsSubmitted",
+                "importRowsImported",
+                "importRowsRejected"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "rows"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Return one site's full drawable structure as a compact nested map: zones -> aisles -> slot codes, with each zone's temperature class and hazmat flag and each aisle's walk-order sequence hint. Use it to answer placement and travel questions for a site. Errors read '<slug>: detail', where slug is the stable problem slug the REST API uses for the same condition (for example site-not-found or malformed-location-code); an unexpected failure is reported as internal-error.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "siteCode": {
+            "type": "string",
+            "description": "the code of the site whose layout to return, e.g. WH1"
+          }
+        },
+        "required": [
+          "siteCode"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_site_layout",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "siteRole": {
+                "type": "string"
+              },
+              "transferOriginEnabled": {
+                "type": "boolean"
+              },
+              "transferDestinationEnabled": {
+                "type": "boolean"
+              },
+              "capabilityRevision": {
+                "type": "integer"
+              },
+              "gln": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "name",
+              "siteRole",
+              "transferOriginEnabled",
+              "transferDestinationEnabled",
+              "capabilityRevision"
+            ],
+            "additionalProperties": false
+          },
+          "zones": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "zoneId": {
+                  "type": "string"
+                },
+                "areaCode": {
+                  "type": "string"
+                },
+                "zoneCode": {
+                  "type": "string"
+                },
+                "temperatureClass": {
+                  "type": "string"
+                },
+                "hazmat": {
+                  "type": "boolean"
+                },
+                "gln": {
+                  "type": "string"
+                },
+                "aisles": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "aisleId": {
+                        "type": "string"
+                      },
+                      "aisleCode": {
+                        "type": "string"
+                      },
+                      "sequenceHint": {
+                        "type": "integer"
+                      },
+                      "direction": {
+                        "type": "string"
+                      },
+                      "slotCodes": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "aisleId",
+                      "aisleCode",
+                      "sequenceHint",
+                      "direction",
+                      "slotCodes"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "zoneId",
+                "areaCode",
+                "zoneCode",
+                "temperatureClass",
+                "hazmat",
+                "aisles"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "fixedStructures": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "xM": {
+                  "type": "number"
+                },
+                "yM": {
+                  "type": "number"
+                },
+                "zM": {
+                  "type": "number"
+                },
+                "widthM": {
+                  "type": "number"
+                },
+                "depthM": {
+                  "type": "number"
+                },
+                "heightM": {
+                  "type": "number"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "xM",
+                "yM",
+                "zM",
+                "widthM",
+                "depthM",
+                "heightM",
+                "label"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "site",
+          "zones"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Return one zone's slots as a 2D grid: rows are levels, columns are (aisle, bay) pairs in walk order, each cell holds the location codes at that coordinate. Use it to reason about a single zone's rack layout in detail. Errors read '<slug>: detail', where slug is the stable problem slug the REST API uses for the same condition (for example site-not-found or malformed-location-code); an unexpected failure is reported as internal-error.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "zoneId": {
+            "type": "string",
+            "description": "the id of the zone whose drawable grid to return, e.g. WH1-STOR-AMB"
+          }
+        },
+        "required": [
+          "zoneId"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_zone_grid",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "zoneId": {
+            "type": "string"
+          },
+          "columns": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "aisleId": {
+                  "type": "string"
+                },
+                "aisleCode": {
+                  "type": "string"
+                },
+                "bay": {
+                  "type": "string"
+                },
+                "sequenceHint": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "aisleId",
+                "aisleCode",
+                "bay",
+                "sequenceHint"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "levels": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "string"
+                },
+                "cells": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "slotCodes": {
+                        "type": [
+                          "null",
+                          "array"
+                        ],
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "slotCodes"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "level",
+                "cells"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "zoneId",
+          "columns",
+          "levels",
+          "rows"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Return one zone's travel graph as nodes (aisle/bay waypoints) and directed edges (weighted in metres, flagged estimated when derived from a zone's bay pitch rather than real aisle centreline geometry) (ADR-0017). Use it to inspect or render a zone's walkable topology. Errors read '<slug>: detail', where slug is the stable problem slug the REST API uses for the same condition (for example site-not-found or malformed-location-code); an unexpected failure is reported as internal-error.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "zoneId": {
+            "type": "string",
+            "description": "the id of the zone whose travel graph to return, e.g. WH1-STOR-AMB"
+          }
+        },
+        "required": [
+          "zoneId"
+        ],
+        "additionalProperties": false
+      },
+      "name": "get_zone_travel_graph",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "nodes": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "aisleId": {
+                  "type": "string"
+                },
+                "bay": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "aisleId",
+                "bay"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "edges": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "object",
+                  "properties": {
+                    "aisleId": {
+                      "type": "string"
+                    },
+                    "bay": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "aisleId",
+                    "bay"
+                  ],
+                  "additionalProperties": false
+                },
+                "to": {
+                  "type": "object",
+                  "properties": {
+                    "aisleId": {
+                      "type": "string"
+                    },
+                    "bay": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "aisleId",
+                    "bay"
+                  ],
+                  "additionalProperties": false
+                },
+                "metresM": {
+                  "type": "number"
+                },
+                "estimated": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "metresM",
+                "estimated"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List a site's non-storage functional locations by role: dock doors, yard spots, work centers (pack/sort/QC/VAS stations), drop points, staging, consolidation, or shipping locations (ADR-0016). Use it to answer 'where are this site's dock doors' without walking the full site layout. Errors read '<slug>: detail', where slug is the stable problem slug the REST API uses for the same condition (for example site-not-found or malformed-location-code); an unexpected failure is reported as internal-error.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "siteCode": {
+            "type": "string",
+            "description": "the code of the site to search, e.g. WH1"
+          },
+          "role": {
+            "type": "string",
+            "description": "the LocationRole to filter on: Storage, Dock, Yard, WorkCenter, Drop, Staging, QC, Consolidation, or Shipping"
+          }
+        },
+        "required": [
+          "siteCode",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "name": "list_functional_locations",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "locations": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "locationCode": {
+                  "type": "string"
+                },
+                "zoneId": {
+                  "type": "string"
+                },
+                "aisleId": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "dockFlow": {
+                  "type": "string"
+                },
+                "activities": {
+                  "type": [
+                    "null",
+                    "array"
+                  ],
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "gln": {
+                  "type": "string"
+                },
+                "spotKind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "locationCode",
+                "zoneId",
+                "aisleId",
+                "role"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "locations"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "annotations": {
+        "idempotentHint": false,
+        "readOnlyHint": true
+      },
+      "description": "List every registered site on the warehouse map as {code, name, siteRole, transferOriginEnabled, transferDestinationEnabled, capabilityRevision}: siteRole is the site's role in the fulfilment network (e.g. NON_SORTABLE_FC, DELIVERY_STATION; UNSPECIFIED when never classified, ADR-0037); the transfer flags say whether the site may donate (origin) or receive (destination) stock in an inter-warehouse transfer, and capabilityRevision 0 means the capability was never set (capable of nothing) (ADR-0035). Start here to discover which sites exist before drilling into a layout. Errors read '<slug>: detail', where slug is the stable problem slug the REST API uses for the same condition (for example site-not-found or malformed-location-code); an unexpected failure is reported as internal-error.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "name": "list_sites",
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "sites": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "siteRole": {
+                  "type": "string"
+                },
+                "transferOriginEnabled": {
+                  "type": "boolean"
+                },
+                "transferDestinationEnabled": {
+                  "type": "boolean"
+                },
+                "capabilityRevision": {
+                  "type": "integer"
+                },
+                "gln": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "name",
+                "siteRole",
+                "transferOriginEnabled",
+                "transferDestinationEnabled",
+                "capabilityRevision"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "sites"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "resources": [],
+  "resourceTemplates": [
+    {
+      "description": "The full drawable structure of one site (zones -> aisles -> slot codes), addressed by site code, e.g. layout://facility/WH1.",
+      "mimeType": "application/json",
+      "name": "site layout",
+      "uriTemplate": "layout://facility/{siteCode}"
+    }
+  ],
+  "prompts": [
+    {
+      "description": "Standard operating procedure for navigating the warehouse map (site -> zone -> aisle -> slot) to answer a placement or travel question using the read tools.",
+      "name": "explore_layout"
+    }
+  ]
+}

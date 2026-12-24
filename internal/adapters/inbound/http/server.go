@@ -55,32 +55,41 @@ type Server struct {
 	RegisterZone                 *usecases.RegisterZone
 	GetZone                      *usecases.GetZone
 	ListZones                    *usecases.ListZones
-	RegisterAisle                *usecases.RegisterAisle
-	GetAisle                     *usecases.GetAisle
-	ListAisles                   *usecases.ListAisles
-	RegisterLocationType         *usecases.RegisterLocationType
-	GetLocationType              *usecases.GetLocationType
-	ListLocationTypes            *usecases.ListLocationTypes
-	DefinePlacementRule          *usecases.DefinePlacementRule
-	GetPlacementRule             *usecases.GetPlacementRule
-	ListPlacementRules           *usecases.ListPlacementRules
-	RegisterLocationSlot         *usecases.RegisterLocationSlot
-	GetLocationSlot              *usecases.GetLocationSlot
-	GetLocationClassification    *usecases.GetLocationClassification
-	ListLocationsByRole          *usecases.ListLocationsByRole
-	DecommissionLocationSlot     *usecases.DecommissionLocationSlot
-	ImportFacilityLayout         *usecases.ImportFacilityLayout
-	GetSiteLayout                *usecases.GetSiteLayout
-	GetZoneGrid                  *usecases.GetZoneGrid
-	SetLocationGeometry          *usecases.SetLocationGeometry
-	DeclareLocationHandlingUnit  *usecases.DeclareLocationHandlingUnit
-	SetAisleGeometry             *usecases.SetAisleGeometry
-	RegisterFixedStructure       *usecases.RegisterFixedStructure
-	ListFixedStructures          *usecases.ListFixedStructures
-	RegisterCrossAisle           *usecases.RegisterCrossAisle
-	ListCrossAisles              *usecases.ListCrossAisles
-	GetZoneTravelGraph           *usecases.GetZoneTravelGraph
-	EstimateTravelDistance       *usecases.EstimateTravelDistance
+	// DeclareZoneTrafficMode backs PUT /zones/{zoneId}/traffic-mode
+	// (ADR-0049); the GET reads the same aggregate through GetZone.
+	DeclareZoneTrafficMode      *usecases.DeclareZoneTrafficMode
+	RegisterAisle               *usecases.RegisterAisle
+	GetAisle                    *usecases.GetAisle
+	ListAisles                  *usecases.ListAisles
+	RegisterLocationType        *usecases.RegisterLocationType
+	GetLocationType             *usecases.GetLocationType
+	ListLocationTypes           *usecases.ListLocationTypes
+	DefinePlacementRule         *usecases.DefinePlacementRule
+	GetPlacementRule            *usecases.GetPlacementRule
+	ListPlacementRules          *usecases.ListPlacementRules
+	RegisterLocationSlot        *usecases.RegisterLocationSlot
+	GetLocationSlot             *usecases.GetLocationSlot
+	GetLocationClassification   *usecases.GetLocationClassification
+	ListLocationsByRole         *usecases.ListLocationsByRole
+	DecommissionLocationSlot    *usecases.DecommissionLocationSlot
+	ImportFacilityLayout        *usecases.ImportFacilityLayout
+	GetSiteLayout               *usecases.GetSiteLayout
+	GetZoneGrid                 *usecases.GetZoneGrid
+	SetLocationGeometry         *usecases.SetLocationGeometry
+	DeclareLocationHandlingUnit *usecases.DeclareLocationHandlingUnit
+	TakeLocationOutOfService    *usecases.TakeLocationOutOfService
+	ReturnLocationToService     *usecases.ReturnLocationToService
+	SetAisleGeometry            *usecases.SetAisleGeometry
+	// DeclareAisleAccessProfile backs PUT
+	// /zones/{zoneId}/aisles/{aisleCode}/access-profile (ADR 0054); the
+	// profile reads back through GetAisle and ListAisles.
+	DeclareAisleAccessProfile *usecases.DeclareAisleAccessProfile
+	RegisterFixedStructure    *usecases.RegisterFixedStructure
+	ListFixedStructures       *usecases.ListFixedStructures
+	RegisterCrossAisle        *usecases.RegisterCrossAisle
+	ListCrossAisles           *usecases.ListCrossAisles
+	GetZoneTravelGraph        *usecases.GetZoneTravelGraph
+	EstimateTravelDistance    *usecases.EstimateTravelDistance
 
 	// IdempotencyPool, when non-nil, wires RequireIdempotencyKey (see
 	// idempotency.go) onto every true resource-creation POST below. A
@@ -102,6 +111,36 @@ type Server struct {
 	// test) always reports ready -- see Readiness.Ready's nil-receiver
 	// doc comment.
 	Readiness *Readiness
+}
+
+// healthzPath is the kubelet's liveness probe path. The routers below exclude
+// it from otelchi spans and the otelchimetric RED histogram: probes fire every
+// few seconds per pod and would otherwise dominate traces and dashboards.
+const healthzPath = "/healthz"
+
+// probeExemptTracing wraps otelchi.Middleware with the /healthz filter so
+// the kubelet's liveness probes stay out of traces; every other request is
+// traced under its route pattern exactly as before.
+func probeExemptTracing(serviceName string, r chi.Router) func(http.Handler) http.Handler {
+	return otelchi.Middleware(serviceName, otelchi.WithChiRoutes(r),
+		otelchi.WithFilter(func(req *http.Request) bool { return req.URL.Path != healthzPath }))
+}
+
+// probeExemptDuration wraps otelchimetric's request-duration middleware so
+// /healthz probes pass through unrecorded (otelchimetric has no filter option
+// of its own). Every other request is instrumented as before.
+func probeExemptDuration(cfg otelchimetric.BaseConfig) func(http.Handler) http.Handler {
+	requestDuration := otelchimetric.NewServerRequestDuration(cfg)
+	return func(next http.Handler) http.Handler {
+		instrumented := requestDuration(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == healthzPath {
+				next.ServeHTTP(w, req)
+				return
+			}
+			instrumented.ServeHTTP(w, req)
+		})
+	}
 }
 
 // NewRouter builds the chi router for every endpoint in CLAUDE.md's REST
@@ -134,13 +173,11 @@ func NewRouter(s *Server, logger *slog.Logger, opts ...RouterOption) http.Handle
 	// WithChiRoutes makes the span name the route PATTERN
 	// (GET /locations/{locationCode}), not the raw path, which is what
 	// keeps span names from exploding into one per location code.
-	r.Use(otelchi.Middleware(cfg.serviceName, otelchi.WithChiRoutes(r)))
+	r.Use(probeExemptTracing(cfg.serviceName, r))
 	metricCfg := otelchimetric.NewBaseConfig(cfg.serviceName)
-	// http.server.request.duration, per the OTel HTTP semantic
-	// conventions — emitted by otelchi's metric middleware rather than
-	// hand-rolled here, so the bucket boundaries and attributes match
-	// what every other OTel HTTP instrumentation produces.
-	r.Use(otelchimetric.NewServerRequestDuration(metricCfg))
+	// http.server.request.duration, per the OTel HTTP semantic conventions:
+	// emitted by otelchi's metric middleware (buckets/attributes match OTel).
+	r.Use(probeExemptDuration(metricCfg))
 	r.Use(otelchimetric.NewServerActiveRequests(metricCfg))
 	r.Use(RequestLogger(logger))
 	r.Use(middleware.Recoverer)
@@ -191,7 +228,7 @@ func NewRouter(s *Server, logger *slog.Logger, opts ...RouterOption) http.Handle
 		idempotent(r).Post("/{zoneId}/aisles", s.handleRegisterAisle)
 		r.Get("/{zoneId}/aisles", s.handleListAisles)
 		r.Get("/{zoneId}/aisles/{aisleCode}", s.handleGetAisle)
-		r.Put("/{zoneId}/aisles/{aisleCode}/geometry", s.handleSetAisleGeometry)
+		s.mountZoneUpdates(r)
 		idempotent(r).Post("/{zoneId}/cross-aisles", s.handleRegisterCrossAisle)
 		r.Get("/{zoneId}/cross-aisles", s.handleListCrossAisles)
 		r.Get("/{zoneId}/travel-graph", s.handleGetZoneTravelGraph)
@@ -222,18 +259,32 @@ func NewRouter(s *Server, logger *slog.Logger, opts ...RouterOption) http.Handle
 		// POST /locations/{locationCode}/decommissionings is the
 		// decommission transition resource (guideline 1.3 d, ADR 0044).
 		idempotent(r).Post("/{locationCode}/decommissionings", s.handleDecommissionLocationSlot)
-		s.mountSlotUpdates(r)
+		s.mountSlotUpdates(r, idempotent(r))
 	})
 
 	return r
 }
 
+// mountZoneUpdates mounts the PUT updates on an existing zone: its aisle
+// geometry (ADR-0017), its traffic mode (ADR-0049) and an aisle's access
+// profile (ADR 0054). PUTs are naturally idempotent (same body, same state;
+// declaring what the zone or aisle already has is a no-op), so none takes an
+// Idempotency-Key, like the slot updates below.
+func (s *Server) mountZoneUpdates(r chi.Router) {
+	r.Put("/{zoneId}/aisles/{aisleCode}/geometry", s.handleSetAisleGeometry)
+	r.Put("/{zoneId}/traffic-mode", s.handleDeclareZoneTrafficMode)
+	r.Put("/{zoneId}/aisles/{aisleCode}/access-profile", s.handleDeclareAisleAccessProfile)
+}
+
 // mountSlotUpdates mounts the PUT updates on an existing slot: geometry
 // (ADR-0017) and handling unit (ADR-0040). PUTs are naturally idempotent
-// (same body, same state), so neither takes an Idempotency-Key.
-func (s *Server) mountSlotUpdates(r chi.Router) {
+// (same body, same state), so neither takes an Idempotency-Key. The
+// out-of-service transitions (ADR-0052) are POSTs and go on idem, the
+// Idempotency-Key-wrapped router.
+func (s *Server) mountSlotUpdates(r, idem chi.Router) {
 	r.Put("/{locationCode}/geometry", s.handleSetLocationGeometry)
 	r.Put("/{locationCode}/handling-unit", s.handleDeclareLocationHandlingUnit)
+	s.mountOutOfServiceTransitions(idem)
 }
 
 func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {

@@ -190,3 +190,111 @@ func TestZoneWithPersistedGLN(t *testing.T) {
 		t.Fatalf("GLN = %q", z.GLN())
 	}
 }
+
+func TestZoneTrafficMode(t *testing.T) {
+	t.Run("a new zone is PEDESTRIAN", testZoneTrafficModeDefault)
+	t.Run("declaring a mode returns the previous one and records the new one", testZoneDeclareTrafficModeChanges)
+	t.Run("declaring the current mode again returns it and no error", testZoneDeclareTrafficModeNoOp)
+	t.Run("an unknown mode refuses and leaves the mode", testZoneDeclareTrafficModeUnknown)
+	t.Run("a decommissioned zone refuses", testZoneDeclareTrafficModeDecommissioned)
+	t.Run("rehydrating with a persisted mode restores it", testZoneWithPersistedTrafficMode)
+	t.Run("a rehydrated zone with no mode recorded is PEDESTRIAN", testZoneRehydrateWithoutTrafficMode)
+}
+
+func testZoneTrafficModeDefault(t *testing.T) {
+	if got := mustNewAmbientZone(t).TrafficMode(); got != shared.TrafficModePedestrian {
+		t.Fatalf("a new zone is PEDESTRIAN, got %q", got)
+	}
+}
+
+func testZoneDeclareTrafficModeChanges(t *testing.T) {
+	z := mustNewAmbientZone(t)
+	previous, err := z.DeclareTrafficMode(shared.TrafficModeRobotOnly)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if previous != shared.TrafficModePedestrian {
+		t.Fatalf("previous = %q, want PEDESTRIAN", previous)
+	}
+	if got := z.TrafficMode(); got != shared.TrafficModeRobotOnly {
+		t.Fatalf("mode = %q, want ROBOT_ONLY", got)
+	}
+	previous, err = z.DeclareTrafficMode(shared.TrafficModeShared)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if previous != shared.TrafficModeRobotOnly || z.TrafficMode() != shared.TrafficModeShared {
+		t.Fatalf("previous = %q mode = %q, want ROBOT_ONLY then SHARED", previous, z.TrafficMode())
+	}
+}
+
+func testZoneDeclareTrafficModeNoOp(t *testing.T) {
+	z := mustNewAmbientZone(t)
+	if _, err := z.DeclareTrafficMode(shared.TrafficModeRobotOnly); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	previous, err := z.DeclareTrafficMode(shared.TrafficModeRobotOnly)
+	if err != nil {
+		t.Fatalf("declaring the current mode must not be an error, got %v", err)
+	}
+	if previous != shared.TrafficModeRobotOnly {
+		t.Fatalf("previous = %q, want ROBOT_ONLY (the no-op returns the same mode)", previous)
+	}
+	if got := z.TrafficMode(); got != shared.TrafficModeRobotOnly {
+		t.Fatalf("mode = %q, want ROBOT_ONLY", got)
+	}
+}
+
+func testZoneDeclareTrafficModeUnknown(t *testing.T) {
+	z := mustNewAmbientZone(t)
+	if _, err := z.DeclareTrafficMode(shared.TrafficModeRobotOnly); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	for _, bad := range []shared.TrafficMode{"", "PEDESTRIAN ", "robot_only", "MIXED"} {
+		previous, err := z.DeclareTrafficMode(bad)
+		if !errors.Is(err, shared.ErrUnknownTrafficMode) {
+			t.Fatalf("%q: err = %v, want ErrUnknownTrafficMode", bad, err)
+		}
+		if previous != "" {
+			t.Fatalf("%q: previous = %q, want the zero value with an error", bad, previous)
+		}
+		if got := z.TrafficMode(); got != shared.TrafficModeRobotOnly {
+			t.Fatalf("%q: a refused mode must leave the mode alone, got %q", bad, got)
+		}
+	}
+}
+
+func testZoneDeclareTrafficModeDecommissioned(t *testing.T) {
+	z := mustNewAmbientZone(t)
+	if err := z.Decommission(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	previous, err := z.DeclareTrafficMode(shared.TrafficModeRobotOnly)
+	if !errors.Is(err, zone.ErrZoneDecommissioned) {
+		t.Fatalf("err = %v, want ErrZoneDecommissioned", err)
+	}
+	if previous != "" {
+		t.Fatalf("previous = %q, want the zero value with an error", previous)
+	}
+	if got := z.TrafficMode(); got != shared.TrafficModePedestrian {
+		t.Fatalf("a refused mode must leave the mode alone, got %q", got)
+	}
+}
+
+func testZoneWithPersistedTrafficMode(t *testing.T) {
+	z := zone.RehydrateZone("WH1", "STOR", "AMB", shared.Ambient, false, shared.Active, 0, 0).WithPersistedTrafficMode(shared.TrafficModeShared)
+	if got := z.TrafficMode(); got != shared.TrafficModeShared {
+		t.Fatalf("mode = %q, want SHARED", got)
+	}
+}
+
+func testZoneRehydrateWithoutTrafficMode(t *testing.T) {
+	z := zone.RehydrateZone("WH1", "STOR", "AMB", shared.Ambient, false, shared.Active, 0, 0)
+	if got := z.TrafficMode(); got != shared.TrafficModePedestrian {
+		t.Fatalf("a zone with no mode recorded is PEDESTRIAN, got %q", got)
+	}
+	previous, err := z.DeclareTrafficMode(shared.TrafficModePedestrian)
+	if err != nil || previous != shared.TrafficModePedestrian {
+		t.Fatalf("declaring PEDESTRIAN on it is the no-op: previous=%q err=%v", previous, err)
+	}
+}

@@ -47,6 +47,10 @@ type zoneResponse struct {
 	// GLN is the zone's GS1 Global Location Number, omitted when none was
 	// recorded (ADR-0045).
 	GLN string `json:"gln,omitempty"`
+	// TrafficMode is who may work in the zone (ADR-0049): ROBOT_ONLY or
+	// SHARED, omitted when the zone is PEDESTRIAN — the default and what
+	// every zone meant before the field existed.
+	TrafficMode string `json:"trafficMode,omitempty"`
 }
 
 type aisleResponse struct {
@@ -57,6 +61,11 @@ type aisleResponse struct {
 	Direction    string           `json:"direction"`
 	Status       string           `json:"status"`
 	Centreline   *segmentResponse `json:"centreline,omitempty"`
+	// AccessClass and LevelAccess are the aisle's access profile (ADR 0054),
+	// omitted while none is declared, so an aisle that never declared one
+	// reads as it always did.
+	AccessClass string            `json:"accessClass,omitempty"`
+	LevelAccess map[string]string `json:"levelAccess,omitempty"`
 }
 
 type capacityResponse struct {
@@ -115,6 +124,8 @@ type locationSlotResponse struct {
 	// SpotKind is only ever present on a Yard slot.
 	GLN      string `json:"gln,omitempty"`
 	SpotKind string `json:"spotKind,omitempty"`
+	// OutOfService is present exactly when status is UnderMaintenance (ADR-0052).
+	OutOfService *outOfServiceResponse `json:"outOfService,omitempty"`
 }
 
 // point3DResponse mirrors point3DRequest for a slot/structure position.
@@ -156,6 +167,12 @@ type fixedStructureResponse struct {
 type locationClassificationResponse struct {
 	Hazmat           bool   `json:"hazmat"`
 	TemperatureClass string `json:"temperatureClass"`
+	// AccessClass is the class that applies to the location (ADR 0054):
+	// the aisle's levelAccess entry for the slot's level, else its
+	// accessClass. FLOOR is reported when declared. Omitted when the aisle
+	// declares none for the level, so a location whose aisle never
+	// declared a profile reads as it always did.
+	AccessClass string `json:"accessClass,omitempty"`
 }
 
 type importRowResultResponse struct {

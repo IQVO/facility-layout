@@ -48,6 +48,34 @@ func TestWireData_SiteCapabilityChangedCarriesFullLWWState(t *testing.T) {
 	}
 }
 
+// TestWireData_ZoneTrafficModeDeclaredCarriesZoneAndBothModes pins the
+// Published Language field names of the traffic-mode event (ADR-0049):
+// zoneId, siteCode, trafficMode, previousTrafficMode, declaredAt, and
+// nothing else (no Go field name may leak onto the wire).
+func TestWireData_ZoneTrafficModeDeclaredCarriesZoneAndBothModes(t *testing.T) {
+	at := time.Date(2026, 12, 3, 9, 30, 0, 0, time.UTC)
+	e := shared.NewZoneTrafficModeDeclared(at, "WH1-STOR-AMB", "WH1", shared.TrafficModeRobotOnly, shared.TrafficModePedestrian)
+	decoded, payload := marshalWire(t, e)
+	want := map[string]string{
+		"eventName":           "ZoneTrafficModeDeclared",
+		"eventType":           "com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared",
+		"occurredAt":          "2026-12-03T09:30:00Z",
+		"zoneId":              "WH1-STOR-AMB",
+		"siteCode":            "WH1",
+		"trafficMode":         "ROBOT_ONLY",
+		"previousTrafficMode": "PEDESTRIAN",
+		"declaredAt":          "2026-12-03T09:30:00Z",
+	}
+	for field, value := range want {
+		if decoded[field] != value {
+			t.Errorf("%q = %v, want %q: %s", field, decoded[field], value, payload)
+		}
+	}
+	if len(decoded) != len(want) {
+		t.Errorf("payload carries %d fields, want exactly %d: %s", len(decoded), len(want), payload)
+	}
+}
+
 // fakeEvent is a DomainEvent with no wire DTO.
 type fakeEvent struct{}
 

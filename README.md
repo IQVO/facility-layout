@@ -96,7 +96,7 @@ cmd/facility-projector/       analytics projector (the only analytical-DB writer
 cmd/facility-reports/         analytics reader (serves /reports/catalog-growth)
 internal/
   domain/                     pure business logic; imports nothing but stdlib and itself
-    shared/                   LocationCode, Capacity, geometry values, enums, the 15 events
+    shared/                   LocationCode, Capacity, geometry values, enums, the 19 events
     site/  zone/  aisle/      the structural aggregates (aisle/ also holds CrossAisle)
     placement/                LocationType, LocationRole, PlacementRule, RuleSet evaluation
     slot/                     LocationSlot — the coded leaf aggregate — and its functional attributes
@@ -134,7 +134,7 @@ into its sibling, or if `ports` grows a concrete type.
 |---|---|
 | **Site** | A physical facility/building. Root of the hierarchy. |
 | **Zone** | A behavioral classification scoped to a Site, bundling the Area+Zone segments. Carries `TemperatureClass` (Ambient/Chilled/Frozen) and a `Hazmat` flag. Every `PlacementRule` is keyed by it. |
-| **Aisle** | A physical corridor scoped to a Zone. Carries a `SequenceHint` (walk-order position — the concrete travel-distance input the WES tier needs) and a `Direction` (OneWay/TwoWay). |
+| **Aisle** | A physical corridor scoped to a Zone. Carries a `SequenceHint` (walk-order position — the concrete travel-distance input the WES tier needs) and a `Direction` (OneWay/TwoWay), and may declare an access profile (default `accessClass` plus a class per level, ADR-0054). |
 | **LocationType** | A reusable classification of slot shape/kind (`PalletRack`, `Shelf`, `ToteWall`, `BulkFloor`, `Staging`, `Amnesty`) with a default capacity envelope and a `LocationRole`. |
 | **LocationRole** | What a location is *for* (ADR-0016): `Storage` (default), `Dock`, `Yard`, `WorkCenter`, `Drop`, `Staging`, `QC`, `Consolidation`, `Shipping`. Capacity is required only for `Storage`/`Staging`/`Drop`/`Consolidation`. A `Dock` slot carries a `dockFlow` (`Inbound`/`Outbound`/`Both`); a `WorkCenter` slot carries `activities` (`Pack`, `Sort`, `QC`, `VAS`, `Deconsolidate`, `Receive`, `Kit`). |
 | **LocationSlot** | The coded leaf aggregate. Its identity **is** its `LocationCode`. Has a LocationType (and so a role), a capacity envelope, optional physical geometry, an optional handling unit (`EACH`/`CASE`/`PALLET`, ADR-0040), an optional GS1 `gln` and, on a Yard slot, an optional `spotKind` (ADR-0045), and a Status (`Active`/`UnderMaintenance`/`Decommissioned`). |
@@ -162,21 +162,23 @@ The rejection error always names the specific rule that was violated.
 Decommission is **one-way** in v1 for every aggregate: there is no
 reactivation use case, and re-registering a decommissioned LocationCode is
 rejected as a duplicate rather than quietly resurrecting the slot.
-`UnderMaintenance` is a legal persisted state (e.g. loaded from an external
-facility-management system) that the read models render; v1 exposes no use
-case that sets it.
+A location is taken out of service for a while with
+`POST /locations/{code}/out-of-service-periods` (status `UnderMaintenance`, with
+an `outOfService` period) and returned with
+`POST /locations/{code}/returns-to-service` (ADR 0052).
 
 ---
 
 ## Domain events (Published Language)
 
 `SiteRegistered`, `SiteCapabilityChanged`, `SiteRoleChanged`, `ZoneRegistered`,
-`AisleRegistered`, `LocationTypeRegistered`, `PlacementRuleDefined`,
+`ZoneTrafficModeDeclared`, `AisleRegistered`, `AisleAccessProfileDeclared`, `LocationTypeRegistered`, `PlacementRuleDefined`,
 `LocationSlotRegistered`, `LocationSlotDecommissioned`, `FacilityLayoutImported`,
-`LocationSlotHandlingUnitDeclared`, `LocationGeometryUpdated`,
+`LocationSlotHandlingUnitDeclared`, `LocationSlotTakenOutOfService`,
+`LocationSlotReturnedToService`, `LocationGeometryUpdated`,
 `AisleGeometryUpdated`, `FixedStructureRegistered`, `CrossAisleRegistered`.
 
-All fifteen are published (through the transactional outbox) to
+All nineteen are published (through the transactional outbox) to
 `warehouse.facility.events` (specified in `apis/asyncapi.yaml`) and to
 `warehouse.facility.analytics`. `inventory-storage` consumes
 `ZoneRegistered`, `LocationSlotRegistered` and `LocationSlotDecommissioned`
@@ -346,7 +348,7 @@ exposition for the whole fleet.
 A Collector is **expected** at `OTEL_EXPORTER_OTLP_ENDPOINT`, but is never
 required: the OTLP exporters are non-blocking, so with nothing listening the
 service starts, serves and shuts down normally and the telemetry is simply
-dropped. In the `warehouse-infra` kind cluster the Helm chart points this at
+dropped. In the `warehouse-infra` k3s cluster the Helm chart points this at
 the in-cluster Collector Service
 (`otel-collector.observability.svc.cluster.local:4317`).
 
@@ -432,7 +434,8 @@ one. Every `201` carries a `Location` header that resolves.
 Every `POST` (`/sites`, `/sites/{siteCode}/zones`,
 `/sites/{siteCode}/structures`, `/zones/{zoneId}/aisles`,
 `/zones/{zoneId}/cross-aisles`, `/location-types`, `/placement-rules`,
-`/locations`, `/location-imports`, `/locations/{locationCode}/decommissionings`) requires a caller-supplied `Idempotency-Key` header, always
+`/locations`, `/location-imports`, `/locations/{locationCode}/decommissionings`,
+`/locations/{locationCode}/out-of-service-periods`, `/locations/{locationCode}/returns-to-service`) requires a caller-supplied `Idempotency-Key` header, always
 (Postgres-backed `IdempotencyPool`; there is no database-less run). A
 retry with the same key and the same request replays the original
 response verbatim (with `Idempotency-Replayed: true`) instead of double-creating, **when that answer was final for the request**: a `2xx`, and a
@@ -468,10 +471,14 @@ different body is a new request). Missing the header is `400` `idempotency-key-r
 | `POST` | `/locations` | RegisterLocationSlot | `201` + `Location` |
 | `GET` | `/locations/{locationCode}` | Get one slot | `200` |
 | `POST` | `/locations/{locationCode}/decommissionings` | DecommissionLocationSlot | `204` |
+| `POST` | `/locations/{locationCode}/out-of-service-periods` | TakeLocationOutOfService (ADR 0052) | `200` |
+| `POST` | `/locations/{locationCode}/returns-to-service` | ReturnLocationToService (ADR 0052) | `200` |
 | `POST` | `/location-imports` | ImportFacilityLayout (bulk, partial success) | `200` |
 | `PUT` | `/locations/{locationCode}/geometry` | SetLocationGeometry (position, dimensions, pick sequence) | `200` |
 | `PUT` | `/locations/{locationCode}/handling-unit` | DeclareLocationHandlingUnit (`EACH`/`CASE`/`PALLET`, ADR-0040) | `200` |
+| `PUT` | `/zones/{zoneId}/traffic-mode` | DeclareZoneTrafficMode (`PEDESTRIAN`/`ROBOT_ONLY`/`SHARED`, ADR-0049) | `200` |
 | `PUT` | `/zones/{zoneId}/aisles/{aisleCode}/geometry` | SetAisleGeometry (travel centreline) | `200` |
+| `PUT` | `/zones/{zoneId}/aisles/{aisleCode}/access-profile` | DeclareAisleAccessProfile (default `accessClass` and a class per level, `{}` clears, ADR-0054) | `200` |
 | `POST` | `/zones/{zoneId}/cross-aisles` | RegisterCrossAisle | `201` |
 | `GET` | `/zones/{zoneId}/cross-aisles` | List a zone's cross-aisles | `200` |
 | `POST` | `/sites/{siteCode}/structures` | RegisterFixedStructure | `201` + `Location` |
@@ -489,16 +496,16 @@ points at something that actually has a representation — a `Location` with no
 |---|---|---|
 | `GET` | `/sites/{siteCode}/layout` | Full nested structure: zones → aisles → slots, pre-ordered for rendering |
 | `GET` | `/sites/{siteCode}/layout?format=svg` | The same data rendered server-side as an SVG floor plan |
-| `GET` | `/zones/{zoneId}/grid` | One zone as an explicit 2D matrix: rows = Level, columns = (Aisle, Bay) in walk order |
+| `GET` | `/zones/{zoneId}/grid` | One zone as an explicit 2D matrix: rows = Level, columns = (Aisle, Bay) in walk order; a column carries its aisle's optional `accessClass` / `levelAccess` (ADR-0054) |
 | `GET` | `/sites/{siteCode}/locations?role=` | Every slot at a site with one `LocationRole` (e.g. all `Dock` doors) |
-| `GET` | `/locations/{locationCode}/classification` | The slot's resolved `hazmat` / `temperatureClass` (ADR-0008) |
+| `GET` | `/locations/{locationCode}/classification` | The slot's resolved `hazmat` / `temperatureClass` (ADR-0008) and, when its aisle declares one for the slot's level, the resolved `accessClass` (ADR-0054) |
 | `GET` | `/zones/{zoneId}/travel-graph` | The zone's travel graph: aisle/bay waypoints and metre-weighted edges |
 | `GET` | `/distance?from=&to=` | Shortest travel distance between two slots: `{metresM, estimated, route}` — routed over the zone's travel graph within a zone; across zones a straight-line estimate (`estimated: true`) only when both slots have position geometry, else `422 no-route-between-zones` |
 | `GET` | `/healthz` | Liveness |
 | `GET` | `/readyz` | Readiness (drain gate plus Postgres ping plus Kafka broker check; flips not-ready at the start of graceful shutdown, ADR-0020, ADR 0039) |
 
 Every route above, including `/healthz` and `/readyz`, is declared at the
-same path in `apis/openapi.yaml` (33 operations over 26 paths).
+same path in `apis/openapi.yaml` (41 operations over 33 paths).
 
 ### Status codes
 
@@ -868,7 +875,7 @@ Content-Type: application/problem+json
 `apis/openapi.yaml` (OpenAPI 3.0.3) documents every route with full
 request/response schemas, a shared `Problem` component, and real
 domain-grounded examples. `apis/asyncapi.yaml` (AsyncAPI 2.6.0) specifies the
-`warehouse.facility.events` topic, its CloudEvents 1.0 envelope (ADR-0024) and all fifteen messages. The
+`warehouse.facility.events` topic, its CloudEvents 1.0 envelope (ADR-0024) and all nineteen messages. The
 OpenAPI document is linted in CI:
 
 ```sh
@@ -887,7 +894,7 @@ make check-fast # quickest gate: fmt-check, vet, arch-test
 make check      # fast pre-commit loop: fmt-check, vet, build, lint, test
 make check-all  # pre-push gate: check + coverage (90% gate) + arch-test + bdd
 make vuln       # govulncheck ./... (supply-chain sensor)
-make mutation   # gremlins over ./internal/domain, thresholds from .gremlins.yaml
+make mutation   # gremlins per MUTATION_FAST_PKGS package, then ./internal/domain; thresholds from .gremlins.yaml
 ```
 
 `make check` needs no database and runs in well under a minute; `make
@@ -928,8 +935,8 @@ go test ./features/ -run TestFeatures -v
 # architecture fitness tests (arch-go)
 go test ./internal/architecture/... -v
 
-# mutation testing — blocking fast run, config in .gremlins.yaml (see MUTATION.md)
-gremlins unleash ./internal/domain
+# mutation testing — the blocking CI run, config in .gremlins.yaml (see MUTATION.md)
+make mutation   # gremlins per MUTATION_FAST_PKGS package, then ./internal/domain
 
 # vulnerability scan (dependencies + Go stdlib)
 govulncheck ./...
@@ -939,8 +946,8 @@ CI (`.github/workflows/ci.yml`) runs `lint`, `complexity` (gocyclo/gocognit/
 cyclop/funlen/nestif gates), `test` (with the 90% coverage gate), `bdd`,
 `contract` (Schemathesis property-based tests over `apis/openapi.yaml`),
 `evals-tests` (the MCP eval suites as their own named, individually-gating
-check), `integration`, `mutation-fast` (the blocking mutation subset,
-thresholds from `.gremlins.yaml`), `vuln` (govulncheck), `api-lint`,
+check), `integration`, `mutation-fast` (`make mutation`: gremlins per
+`MUTATION_FAST_PKGS` package, then the whole domain layer; thresholds from `.gremlins.yaml`), `vuln` (govulncheck), `api-lint`,
 `docs-api-drift` (regenerates the REST reference from `apis/openapi.yaml`
 and fails if it differs from what's committed), `helm-lint`, `arch-test` and
 `web` (lint/typecheck/test/build of `web/` against `warehouse-ui-kit`) on
@@ -1026,7 +1033,11 @@ Two skills, both reads (the MCP surface has no write, so the agent has none),
 called as a `SendMessage` data part `{"skill": "<id>", "arguments": {...}}`:
 
 - `site_layout`: `{siteCode}` returns the site's zones, aisles (walk order) and
-  slot codes, plus its fixed structures.
+  slot codes, plus its fixed structures. Each aisle carries its optional
+  `accessClass` and `levelAccess` (ADR-0054), omitted when it declares none. Like the MCP zone reads, each zone carries
+  an optional `trafficMode` (`ROBOT_ONLY` or `SHARED`) when it is not `PEDESTRIAN`
+  ([ADR-0049](docs/docs/adr/0049-zone-traffic-mode.md)); neither surface has a
+  tool or skill to declare it — that is the REST command's job.
 - `travel_distance`: `{from, to}` (seven-segment location codes) returns the
   shortest map distance in metres, flagged `estimated` when any leg used a
   bay-pitch fallback.
@@ -1055,7 +1066,7 @@ this service's own REST API and is never part of `make check`.
 cd web && npm install && npm run dev     # http://localhost:5186
 ```
 
-**Deployed to the kind cluster**, it is built into a static bundle and served
+**Deployed to the k3s cluster**, it is built into a static bundle and served
 by its own `nginx-unprivileged` pod:
 
 ```bash

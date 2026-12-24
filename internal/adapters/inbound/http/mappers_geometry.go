@@ -91,8 +91,9 @@ func toTravelNodeResponse(n travel.Node) travelNodeResponse {
 
 func toTravelGraphResponse(view *usecases.TravelGraphView) travelGraphResponse {
 	out := travelGraphResponse{
-		Nodes: make([]travelNodeResponse, 0, len(view.Nodes)),
-		Edges: make([]travelEdgeResponse, 0, len(view.Edges)),
+		Nodes:       make([]travelNodeResponse, 0, len(view.Nodes)),
+		Edges:       make([]travelEdgeResponse, 0, len(view.Edges)),
+		TrafficMode: trafficModeWire(view.TrafficMode),
 	}
 	for _, n := range view.Nodes {
 		out.Nodes = append(out.Nodes, toTravelNodeResponse(n))

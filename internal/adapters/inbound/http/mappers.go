@@ -79,7 +79,18 @@ func toZoneResponse(z *zone.Zone) zoneResponse {
 		BayPitchM:        z.BayPitchM(),
 		LevelPitchM:      z.LevelPitchM(),
 		GLN:              string(z.GLN()),
+		TrafficMode:      trafficModeWire(z.TrafficMode()),
 	}
+}
+
+// trafficModeWire is the wire form of a zone's traffic mode (ADR-0049): the
+// enum value when the zone is not PEDESTRIAN, "" — omitted — when it is, so
+// every zone that existed before the field serialises exactly as before.
+func trafficModeWire(mode shared.TrafficMode) string {
+	if mode == shared.TrafficModePedestrian {
+		return ""
+	}
+	return string(mode)
 }
 
 func toAisleResponse(a *aisle.Aisle) aisleResponse {
@@ -97,7 +108,22 @@ func toAisleResponse(a *aisle.Aisle) aisleResponse {
 			End:   toPoint3DResponse(centreline.End()),
 		}
 	}
+	out.AccessClass, out.LevelAccess = accessProfileWire(a.AccessProfile())
 	return out
+}
+
+// accessProfileWire is the wire form of an access profile (ADR 0054): the
+// default class and the level map, each "" / nil — omitted — when the
+// profile declares none, so a surface for an aisle that never declared one
+// serialises exactly as it did before the profile existed.
+func accessProfileWire(profile aisle.AccessProfile) (accessClass string, levelAccess map[string]string) {
+	if len(profile.Levels) > 0 {
+		levelAccess = make(map[string]string, len(profile.Levels))
+		for level, class := range profile.Levels {
+			levelAccess[level] = string(class)
+		}
+	}
+	return string(profile.Default), levelAccess
 }
 
 // toPoint3DResponse maps a domain Point3D to its response DTO.
@@ -163,6 +189,7 @@ func toLocationSlotResponse(s *slot.LocationSlot) locationSlotResponse {
 		HandlingUnit: string(s.HandlingUnit()),
 		GLN:          string(s.GLN()),
 		SpotKind:     string(s.SpotKind()),
+		OutOfService: toOutOfServiceResponse(s),
 	}
 	if position := s.Position(); !position.IsZero() {
 		p := toPoint3DResponse(position)
@@ -189,10 +216,11 @@ func activityStringsHTTP(activities []slot.Activity) []string {
 	return out
 }
 
-func toLocationClassificationResponse(z *zone.Zone) locationClassificationResponse {
+func toLocationClassificationResponse(c *usecases.LocationClassification) locationClassificationResponse {
 	return locationClassificationResponse{
-		Hazmat:           z.Hazmat(),
-		TemperatureClass: string(z.TemperatureClass()),
+		Hazmat:           c.Zone.Hazmat(),
+		TemperatureClass: string(c.Zone.TemperatureClass()),
+		AccessClass:      string(c.AccessClass),
 	}
 }
 

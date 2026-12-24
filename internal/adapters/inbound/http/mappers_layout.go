@@ -50,11 +50,14 @@ func toZoneGridResponse(grid *usecases.ZoneGrid) zoneGridResponse {
 	}
 
 	for _, column := range grid.Columns {
+		accessClass, levelAccess := accessProfileWire(column.AccessProfile)
 		out.Columns = append(out.Columns, gridColumnResponse{
 			AisleID:      column.AisleID,
 			AisleCode:    column.AisleCode,
 			Bay:          column.Bay,
 			SequenceHint: column.SequenceHint,
+			AccessClass:  accessClass,
+			LevelAccess:  levelAccess,
 		})
 	}
 

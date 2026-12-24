@@ -363,6 +363,7 @@ func mcpCall(t *testing.T, session *sdk.ClientSession, name string, args map[str
 		t.Fatalf("%s: tool error: %+v", name, res.Content)
 	}
 	out, ok := res.StructuredContent.(map[string]any)
+	out = plainJSON(out) // numbers as float64 (go-sdk 1.9)
 	if !ok {
 		t.Fatalf("%s: structured content is not an object: %+v", name, res.StructuredContent)
 	}

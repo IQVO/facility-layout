@@ -88,7 +88,7 @@ func Card(cfg Config) *a2a.AgentCard {
 				ID:          skillSiteLayout,
 				Name:        "Layout of a site",
 				Description: "Read: one site's full drawable structure as a compact nested map -- zones, then aisles in walk order, then slot codes, with each zone's temperature class and hazmat flag, each aisle's direction and sequence hint, the site's fixed structures, and the site header (name, role in the fulfilment network, transfer capability). Identify the site with siteCode (the canonical Site code, e.g. WH1). Answers a 404 problem when the site does not exist. Changes nothing.",
-				Tags:        []string{"facility", "layout", "read"},
+				Tags:        []string{"facility", "layout", "read", "authority:L1"},
 				InputModes:  []string{contentTypeJSON},
 				Examples: []string{
 					`{"skill":"site_layout","arguments":{"siteCode":"WH1"}}`,
@@ -98,7 +98,7 @@ func Card(cfg Config) *a2a.AgentCard {
 				ID:          skillTravelDistance,
 				Name:        "Travel distance between two locations",
 				Description: "Read: the shortest travel distance, in metres, between two coded locations (seven-segment codes, e.g. WH1-STOR-AMB-A07-01-01-A). Within one zone it routes over the zone's travel graph honouring one-way aisles and cross-aisles; the result is flagged estimated when any leg used a bay-pitch fallback instead of real geometry. Across zones it answers the straight-line distance, always flagged estimated, only when both locations have recorded position geometry, otherwise a 422 problem (it does not guess). Reports map TOPOLOGY only, never travel time or congestion. Changes nothing.",
-				Tags:        []string{"facility", "travel", "read"},
+				Tags:        []string{"facility", "travel", "read", "authority:L1"},
 				InputModes:  []string{contentTypeJSON},
 				Examples: []string{
 					`{"skill":"travel_distance","arguments":{"from":"WH1-STOR-AMB-A07-01-01-A","to":"WH1-STOR-AMB-A07-02-01-A"}}`,

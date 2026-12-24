@@ -440,6 +440,17 @@ func phaseWrites(t *testing.T, s *service) {
 	if slot.LocationCode != "WH1-STOR-FRZ-A07-01-01-A" || slot.LocationType != "PalletRack" {
 		t.Fatalf("GET /locations/... = %+v", slot)
 	}
+	// An aisle that never declared an access profile reads exactly as it did
+	// before the profile existed, on the classification and on the zone grid,
+	// through the real composition root over Postgres.
+	const wantClassification = `{"hazmat":false,"temperatureClass":"Frozen"}`
+	if got := strings.TrimSpace(s.call(http.MethodGet, "/locations/WH1-STOR-FRZ-A07-01-01-A/classification", "", http.StatusOK)); got != wantClassification {
+		t.Fatalf("classification of an unprofiled aisle = %s, want %s", got, wantClassification)
+	}
+	const wantColumn = `"columns":[{"aisleId":"WH1-STOR-FRZ-A07","aisleCode":"A07","bay":"01","sequenceHint":7}]`
+	if got := s.call(http.MethodGet, "/zones/WH1-STOR-FRZ/grid", "", http.StatusOK); !strings.Contains(got, wantColumn) {
+		t.Fatalf("zone grid of an unprofiled aisle = %s, want it to contain %s", got, wantColumn)
+	}
 	var sites struct {
 		Items []struct {
 			SiteCode string `json:"siteCode"`

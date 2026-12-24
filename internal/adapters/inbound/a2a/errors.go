@@ -84,6 +84,7 @@ var errorCategories = []errorCategory{
 	{aisle.ErrCrossAisleAlreadyDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned}},
 	{site.ErrAlreadyDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned}},
 	{zone.ErrAlreadyDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned}},
+	{zone.ErrZoneDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned}},
 	{slot.ErrAlreadyDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned}},
 	{slot.ErrSlotDecommissioned, http.StatusConflict, problemInfo{slugAlreadyDecommissioned, msgAlreadyDecommissioned}},
 
@@ -101,6 +102,13 @@ var errorCategories = []errorCategory{
 	{shared.ErrUnknownTemperatureClass, http.StatusUnprocessableEntity, problemInfo{"unknown-temperature-class", "Unknown temperature class"}},
 	{shared.ErrUnknownDirection, http.StatusUnprocessableEntity, problemInfo{"unknown-direction", "Unknown aisle direction"}},
 	{shared.ErrUnknownHandlingUnit, http.StatusUnprocessableEntity, problemInfo{"unknown-handling-unit", "Handling unit must be one of EACH, CASE, PALLET"}},
+	{shared.ErrUnknownTrafficMode, http.StatusUnprocessableEntity, problemInfo{"unknown-traffic-mode", "Traffic mode must be one of PEDESTRIAN, ROBOT_ONLY, SHARED"}},
+	{shared.ErrUnknownAccessClass, http.StatusUnprocessableEntity, problemInfo{"unknown-access-class", "Access class must be one of FLOOR, STEP, LIFT_LOW, LIFT_HIGH, VNA"}},
+	{aisle.ErrInvalidLevelAccess, http.StatusUnprocessableEntity, problemInfo{"invalid-level-access", "Access profile levels must be [A-Z0-9]+ keys, at most 64 of them"}},
+	{shared.ErrUnknownOutOfServiceReason, http.StatusUnprocessableEntity, problemInfo{"unknown-out-of-service-reason", "Out-of-service reason must be one of REPAIR, CLEANING, DAMAGE, INSPECTION, OTHER"}},
+	{shared.ErrExpectedBackNotAfterNow, http.StatusUnprocessableEntity, problemInfo{"expected-back-not-after-now", "expectedBackAt must be in the future"}},
+	{slot.ErrAlreadyOutOfService, http.StatusConflict, problemInfo{"already-out-of-service", "The location is already out of service"}},
+	{slot.ErrNotOutOfService, http.StatusConflict, problemInfo{"not-out-of-service", "The location is not out of service"}},
 	{shared.ErrInvalidGLN, http.StatusUnprocessableEntity, problemInfo{"invalid-gln", "GLN must be 13 digits ending in the GS1 mod-10 check digit"}},
 	{shared.ErrUnknownSpotKind, http.StatusUnprocessableEntity, problemInfo{"unknown-spot-kind", "Spot kind must be one of PARKING, HOLDING, REEFER_PLUG, HAZMAT, STAGING_LANE"}},
 	{slot.ErrSpotKindNotAllowed, http.StatusUnprocessableEntity, problemInfo{"spot-kind-not-allowed", "spotKind may only be set on a Yard location"}},
@@ -196,7 +204,7 @@ func problemFromUseCase(err error) *problem {
 	if c, ok := categoryFor(err); ok {
 		return &problem{Type: problemTypeBase + "/" + c.problem.slug, Title: c.problem.title, Detail: err.Error(), Status: c.status}
 	}
-	slog.Error("a2a skill failed", "error", err)
+	slog.Error("a2a skill failed", "error", logReplacer.Replace(err.Error()))
 	return &problem{Type: problemTypeBase + "/internal-error", Title: "An unexpected internal error occurred", Detail: internalErrorDetail, Status: http.StatusInternalServerError}
 }
 

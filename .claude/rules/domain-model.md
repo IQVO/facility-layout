@@ -44,7 +44,13 @@ empty or contains characters other than `[A-Z0-9]`.
 - **Aisle** — a physical corridor scoped to a Zone. Carries a
   `SequenceHint` (walk-order position for travel-path optimization — the
   concrete answer to WES's travel-distance input) and a `Direction`
-  (one-way or two-way).
+  (one-way or two-way). It may also declare an access profile (ADR-0054):
+  a default `accessClass` (`FLOOR`, `STEP`, `LIFT_LOW`, `LIFT_HIGH`, `VNA`)
+  and a class per level (`levelAccess`), declared after registration with
+  `PUT /zones/{zoneId}/aisles/{aisleCode}/access-profile`. The class of a
+  location is `levelAccess[level] ?? accessClass`; `FLOOR` means anyone can
+  reach it. Nothing is enforced here: it is a published fact, shown on every
+  aisle read and, resolved for the slot's level, on the classification read.
 - **LocationType** — a reusable classification of physical slot shape/kind
   (`PalletRack`, `Shelf`, `ToteWall`, `BulkFloor`, `Staging`, `Amnesty` —
   `amnesty` is a real domain-reference term: where a damaged/mismatched
@@ -64,6 +70,14 @@ empty or contains characters other than `[A-Z0-9]`.
   (`Active`/`Decommissioned`/`UnderMaintenance`), plus optional geometry
   (position, dimensions, pick sequence — ADR-0017). `inventory-storage`
   validates stows against a Kafka-fed local cache of these slots.
+  `TakeLocationOutOfService` moves an `Active` slot to `UnderMaintenance`
+  with a recorded period (reason `REPAIR`/`CLEANING`/`DAMAGE`/`INSPECTION`/
+  `OTHER`, since, optional `expectedBackAt` strictly after now);
+  `ReturnLocationToService` moves it back to `Active` and clears it. The
+  period exists exactly while the status is `UnderMaintenance`; a row stored
+  `UnderMaintenance` with no period reads as reason `OTHER`, start unknown.
+  `Decommission` is legal from both, clears the period, and stays one-way
+  (ADR-0005, ADR-0052).
 - **GLN / SpotKind** (ADR-0045) — a Site, Zone or LocationSlot may carry an
   optional GS1 Global Location Number (`gln`: 13 digits, mod-10 check digit,
   unique across every location; `invalid-gln` 422, `gln-already-assigned` 409)
@@ -127,13 +141,18 @@ empty or contains characters other than `[A-Z0-9]`.
 ## Domain events (past tense)
 
 SiteRegistered, SiteCapabilityChanged, SiteRoleChanged, ZoneRegistered,
-AisleRegistered, LocationTypeRegistered,
+ZoneTrafficModeDeclared (ADR-0049), AisleRegistered,
+AisleAccessProfileDeclared (ADR-0054), LocationTypeRegistered,
 PlacementRuleDefined, LocationSlotRegistered, LocationSlotDecommissioned,
+LocationSlotHandlingUnitDeclared (ADR-0040),
+LocationSlotTakenOutOfService and LocationSlotReturnedToService (ADR-0052;
+the taken fact is also written once at boot for slots stored UnderMaintenance
+with no period, ADR-0053),
 FacilityLayoutImported (emitted once per bulk import call, carrying a
 count of slots imported — individual `LocationSlotRegistered` events also
 fire per-slot within that same import), and the ADR-0017 geometry events
 LocationGeometryUpdated, AisleGeometryUpdated, FixedStructureRegistered,
-CrossAisleRegistered — fourteen in all, published to
+CrossAisleRegistered — nineteen in all, published to
 `warehouse.facility.events` (`apis/asyncapi.yaml`), always, through the
 transactional outbox (ADR 0039).
 
@@ -191,7 +210,12 @@ On the wire this `type` is the `type` attribute of a mandatory CloudEvents
     travel graph and shortest same-zone distance; across zones a
     straight-line estimate only when both slots have position geometry
     (read models, ADR-0017)
+14. TakeLocationOutOfService(locationCode, reason, expectedBackAt?) /
+    ReturnLocationToService(locationCode) -> Active <-> UnderMaintenance
+    with a recorded period (ADR-0052)
+15. DeclareAisleAccessProfile(aisleRef, accessClass?, levelAccess?) -> the
+    whole profile of an aisle, replaced or cleared (ADR-0054)
 
 Plus single-resource/list reads (`GetSite`, `ListSites`, `GetZone`, …,
-`GetLocationClassification`, `ListFixedStructures`) — 31 use-case structs
-in `internal/application/usecases/`.
+`GetLocationClassification`, `ListFixedStructures`) — 43 use-case structs
+with an `Execute` method in `internal/application/usecases/`.

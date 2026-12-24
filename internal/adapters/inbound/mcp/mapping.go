@@ -16,6 +16,7 @@ package mcp
 
 import (
 	"github.com/claudioed/facility-layout/internal/application/usecases"
+	"github.com/claudioed/facility-layout/internal/domain/shared"
 	"github.com/claudioed/facility-layout/internal/domain/site"
 	"github.com/claudioed/facility-layout/internal/domain/slot"
 	"github.com/claudioed/facility-layout/internal/domain/structure"
@@ -84,8 +85,11 @@ type zoneLayoutDTO struct {
 	Hazmat           bool   `json:"hazmat"`
 	// GLN is the zone's GS1 Global Location Number (ADR-0045), omitted when
 	// none was recorded.
-	GLN    string           `json:"gln,omitempty"`
-	Aisles []aisleLayoutDTO `json:"aisles"`
+	GLN string `json:"gln,omitempty"`
+	// TrafficMode is who may work in the zone (ADR-0049): ROBOT_ONLY or
+	// SHARED, omitted when the zone is PEDESTRIAN.
+	TrafficMode string           `json:"trafficMode,omitempty"`
+	Aisles      []aisleLayoutDTO `json:"aisles"`
 }
 
 // aisleLayoutDTO is one Aisle and the codes of the slots inside it, in
@@ -97,16 +101,25 @@ type aisleLayoutDTO struct {
 	SequenceHint int      `json:"sequenceHint"`
 	Direction    string   `json:"direction"`
 	SlotCodes    []string `json:"slotCodes"`
+	// AccessClass and LevelAccess are the aisle's access profile (ADR 0054):
+	// how its locations are reached, the default class and a per-level map.
+	// Both are omitted while the aisle declares none.
+	AccessClass string            `json:"accessClass,omitempty"`
+	LevelAccess map[string]string `json:"levelAccess,omitempty"`
 }
 
 // zoneGridDTO is the compact projection of one Zone's drawable grid, returned
 // by get_zone_grid. Rows are Levels, columns are (Aisle, Bay) pairs in walk
 // order, and each cell holds the location-code strings at that coordinate.
 type zoneGridDTO struct {
-	ZoneID  string          `json:"zoneId"`
-	Columns []gridColumnDTO `json:"columns"`
-	Levels  []string        `json:"levels"`
-	Rows    []gridRowDTO    `json:"rows"`
+	ZoneID string `json:"zoneId"`
+	// TrafficMode is who may work in the zone (ADR-0049), omitted when the
+	// zone is PEDESTRIAN — the same optional field the REST grid's zone
+	// carries.
+	TrafficMode string          `json:"trafficMode,omitempty"`
+	Columns     []gridColumnDTO `json:"columns"`
+	Levels      []string        `json:"levels"`
+	Rows        []gridRowDTO    `json:"rows"`
 }
 
 // gridColumnDTO is one (Aisle, Bay) column of the grid.
@@ -115,6 +128,11 @@ type gridColumnDTO struct {
 	AisleCode    string `json:"aisleCode"`
 	Bay          string `json:"bay"`
 	SequenceHint int    `json:"sequenceHint"`
+	// AccessClass and LevelAccess are the column's aisle's access profile (ADR 0054):
+	// how its locations are reached, the default class and a per-level map.
+	// Both are omitted while the aisle declares none.
+	AccessClass string            `json:"accessClass,omitempty"`
+	LevelAccess map[string]string `json:"levelAccess,omitempty"`
 }
 
 // gridRowDTO is one Level of the grid; Cells is index-aligned with Columns.
@@ -209,15 +227,19 @@ func toSiteLayoutDTO(layout *usecases.SiteLayout) siteLayoutDTO {
 			TemperatureClass: string(zl.Zone.TemperatureClass()),
 			Hazmat:           zl.Zone.Hazmat(),
 			GLN:              string(zl.Zone.GLN()),
+			TrafficMode:      trafficModeMCP(zl.Zone.TrafficMode()),
 			Aisles:           make([]aisleLayoutDTO, 0, len(zl.Aisles)),
 		}
 		for _, al := range zl.Aisles {
+			accessClass, levelAccess := accessProfileWire(al.Aisle.AccessProfile())
 			z.Aisles = append(z.Aisles, aisleLayoutDTO{
 				AisleID:      al.Aisle.ID(),
 				AisleCode:    al.Aisle.AisleCode(),
 				SequenceHint: al.Aisle.SequenceHint(),
 				Direction:    string(al.Aisle.Direction()),
 				SlotCodes:    slotCodes(al.Slots),
+				AccessClass:  accessClass,
+				LevelAccess:  levelAccess,
 			})
 		}
 		out.Zones = append(out.Zones, z)
@@ -228,17 +250,21 @@ func toSiteLayoutDTO(layout *usecases.SiteLayout) siteLayoutDTO {
 // toZoneGridDTO maps the GetZoneGrid read model into the compact grid DTO.
 func toZoneGridDTO(grid *usecases.ZoneGrid) zoneGridDTO {
 	out := zoneGridDTO{
-		ZoneID:  grid.Zone.ID(),
-		Columns: make([]gridColumnDTO, 0, len(grid.Columns)),
-		Levels:  grid.Levels,
-		Rows:    make([]gridRowDTO, 0, len(grid.Rows)),
+		ZoneID:      grid.Zone.ID(),
+		TrafficMode: trafficModeMCP(grid.Zone.TrafficMode()),
+		Columns:     make([]gridColumnDTO, 0, len(grid.Columns)),
+		Levels:      grid.Levels,
+		Rows:        make([]gridRowDTO, 0, len(grid.Rows)),
 	}
 	for _, c := range grid.Columns {
+		accessClass, levelAccess := accessProfileWire(c.AccessProfile)
 		out.Columns = append(out.Columns, gridColumnDTO{
 			AisleID:      c.AisleID,
 			AisleCode:    c.AisleCode,
 			Bay:          c.Bay,
 			SequenceHint: c.SequenceHint,
+			AccessClass:  accessClass,
+			LevelAccess:  levelAccess,
 		})
 	}
 	for _, r := range grid.Rows {
@@ -249,6 +275,16 @@ func toZoneGridDTO(grid *usecases.ZoneGrid) zoneGridDTO {
 		out.Rows = append(out.Rows, row)
 	}
 	return out
+}
+
+// trafficModeMCP is the tool-boundary form of a zone's traffic mode
+// (ADR-0049): the enum value when the zone is not PEDESTRIAN, "" — omitted —
+// when it is, exactly as the REST zone serialises it.
+func trafficModeMCP(mode shared.TrafficMode) string {
+	if mode == shared.TrafficModePedestrian {
+		return ""
+	}
+	return string(mode)
 }
 
 // slotCodes reduces a list of LocationSlot aggregates to their code strings,
@@ -321,11 +357,18 @@ type travelEdgeDTO struct {
 type travelGraphDTO struct {
 	Nodes []travelNodeDTO `json:"nodes"`
 	Edges []travelEdgeDTO `json:"edges"`
+	// TrafficMode is who may work in the zone the graph belongs to
+	// (ADR-0049), omitted when the zone is PEDESTRIAN.
+	TrafficMode string `json:"trafficMode,omitempty"`
 }
 
 // toTravelGraphDTO maps the GetZoneTravelGraph read model into the tool DTO.
 func toTravelGraphDTO(view *usecases.TravelGraphView) travelGraphDTO {
-	out := travelGraphDTO{Nodes: make([]travelNodeDTO, 0, len(view.Nodes)), Edges: make([]travelEdgeDTO, 0, len(view.Edges))}
+	out := travelGraphDTO{
+		Nodes:       make([]travelNodeDTO, 0, len(view.Nodes)),
+		Edges:       make([]travelEdgeDTO, 0, len(view.Edges)),
+		TrafficMode: trafficModeMCP(view.TrafficMode),
+	}
 	for _, n := range view.Nodes {
 		out.Nodes = append(out.Nodes, toTravelNodeDTO(n))
 	}

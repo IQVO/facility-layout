@@ -90,13 +90,17 @@ field is removed; `dataschema` replaces it.
 | `com.warehouse.wms.facility-layout.site.SiteRegistered` | `siteCode` | `siteCode` |
 | `com.warehouse.wms.facility-layout.site.SiteCapabilityChanged` | `site_code` | `site_code` |
 | `com.warehouse.wms.facility-layout.zone.ZoneRegistered` | `zoneId` | `zoneId` |
+| `com.warehouse.wms.facility-layout.zone.ZoneTrafficModeDeclared` | `zoneId` | `zoneId` (ADR 0049) |
 | `com.warehouse.wms.facility-layout.aisle.AisleRegistered` | `aisleId` | `aisleId` |
+| `com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared` | `aisleId` | `aisleId` (ADR 0054) |
 | `com.warehouse.wms.facility-layout.aisle.AisleGeometryUpdated` | `aisleId` | event type (unchanged) |
 | `com.warehouse.wms.facility-layout.locationtype.LocationTypeRegistered` | `locationType` | `locationType` |
 | `com.warehouse.wms.facility-layout.placementrule.PlacementRuleDefined` | `ruleId` | `ruleId` |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered` | `locationCode` | `locationCode` |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned` | `locationCode` | `locationCode` |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotHandlingUnitDeclared` | `locationCode` | `locationCode` (ADR 0040) |
+| `com.warehouse.wms.facility-layout.locationslot.LocationSlotTakenOutOfService` | `locationCode` | `locationCode` (ADR 0052) |
+| `com.warehouse.wms.facility-layout.locationslot.LocationSlotReturnedToService` | `locationCode` | `locationCode` (ADR 0052) |
 | `com.warehouse.wms.facility-layout.locationslot.LocationGeometryUpdated` | `locationCode` | event type (unchanged) |
 | `com.warehouse.wms.facility-layout.locationslot.FacilityLayoutImported` | `layout-import` (a batch, no single aggregate) | event type (unchanged) |
 | `com.warehouse.wms.facility-layout.structure.FixedStructureRegistered` | `structureId` | event type (unchanged) |

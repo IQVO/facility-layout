@@ -79,6 +79,16 @@ letting a model call it:
    decisions. (Within our own trusted servers they are authoritative.)
 4. Descriptions **MUST** state what the tool does and its side effects plainly —
    the description is read by the model and is part of the safety surface.
+5. Every tool **MUST** declare exactly one Agentic Standard v2 authority level
+   (AS-1) in its `tools/list` `_meta` under `com.warehouse/authority`: `L1`
+   read, `L2` read-only recommendation, `L3` write (state change, idempotency
+   key). A tool with `ReadOnlyHint: false` **MUST** be `L3`, and a read-only
+   tool **MUST** be `L1` or `L2`. Every A2A skill carries the same level as an
+   `authority:L<n>` tag. In `facility-layout` all seven tools (including the
+   conditional `get_facility_catalog_growth_report`) and both A2A skills
+   (`site_layout`, `travel_distance`) are `L1`
+   ([ADR 0050](../adr/0050-agent-authority-levels.md)). This is a declaration,
+   not access control.
 
 ## 5. Resources — scoped context contracts
 
@@ -186,7 +196,9 @@ Jaeger and Grafana alongside HTTP.
      schema-shaped arguments object, and REJECTS wrong-typed values (it
      constrains model input, not just decorates it); every parameter
      carries a non-empty description; the advertised surface matches
-     `testdata/tool_registry.golden`; and this repo's tools are present,
+     `testdata/tool_registry.golden` (TSV: name, readOnly, destructive,
+     authority level); `authority_fitness_test.go` asserts every tool's
+     level (§4.5); and this repo's tools are present,
      correctly credited, and globally unique in
      `testdata/fleet_tool_snapshot.golden` (the federated registry kept
      identical across all fleet repos — a model host mounts several of

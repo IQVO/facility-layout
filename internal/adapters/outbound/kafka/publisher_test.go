@@ -87,6 +87,7 @@ func goldenCases(t *testing.T) []goldenCase {
 	at := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
 	code := mustLocationCode(t)
 	seq := 4
+	back := at.Add(24 * time.Hour)
 	segment, err := shared.NewSegment(mustPoint(t, 0, 0, 0), mustPoint(t, 0, 10, 0))
 	if err != nil {
 		t.Fatalf("NewSegment: %v", err)
@@ -112,9 +113,15 @@ func goldenCases(t *testing.T) []goldenCase {
 		{"ZoneRegistered", shared.NewZoneRegistered(at, "WH1-STOR-AMB", "WH1", "STOR", "AMB", shared.Ambient, false),
 			p + "zone.ZoneRegistered", "WH1-STOR-AMB", "WH1-STOR-AMB",
 			`{` + base("zone", "ZoneRegistered") + `,"zoneId":"WH1-STOR-AMB","siteCode":"WH1","areaCode":"STOR","zoneCode":"AMB","temperatureClass":"Ambient","hazmat":false}`},
+		{"ZoneTrafficModeDeclared", shared.NewZoneTrafficModeDeclared(at, "WH1-STOR-AMB", "WH1", shared.TrafficModeRobotOnly, shared.TrafficModePedestrian),
+			p + "zone.ZoneTrafficModeDeclared", "WH1-STOR-AMB", "WH1-STOR-AMB",
+			`{` + base("zone", "ZoneTrafficModeDeclared") + `,"zoneId":"WH1-STOR-AMB","siteCode":"WH1","trafficMode":"ROBOT_ONLY","previousTrafficMode":"PEDESTRIAN","declaredAt":"` + goldenTime + `"}`},
 		{"AisleRegistered", shared.NewAisleRegistered(at, "WH1-STOR-AMB-A07", "WH1-STOR-AMB", "A07", 7, shared.TwoWay),
 			p + "aisle.AisleRegistered", "WH1-STOR-AMB-A07", "WH1-STOR-AMB-A07",
 			`{` + base("aisle", "AisleRegistered") + `,"aisleId":"WH1-STOR-AMB-A07","zoneId":"WH1-STOR-AMB","aisleCode":"A07","sequenceHint":7,"direction":"TwoWay"}`},
+		{"AisleAccessProfileDeclared", shared.NewAisleAccessProfileDeclared(at, "WH1-STOR-AMB-A07", "WH1-STOR-AMB", "WH1", shared.AccessClassLiftLow, accessProfileLevels),
+			p + "aisle.AisleAccessProfileDeclared", "WH1-STOR-AMB-A07", "WH1-STOR-AMB-A07",
+			`{` + base("aisle", "AisleAccessProfileDeclared") + `,"aisleId":"WH1-STOR-AMB-A07","zoneId":"WH1-STOR-AMB","siteCode":"WH1","accessClass":"LIFT_LOW","levelAccess":{"01":"FLOOR","02":"STEP","06":"LIFT_HIGH"},"declaredAt":"` + goldenTime + `"}`},
 		{"LocationTypeRegistered", shared.NewLocationTypeRegistered(at, "PalletRack", "Storage", mustCapacity(t, 1000, 2)),
 			p + "locationtype.LocationTypeRegistered", "PalletRack", "PalletRack",
 			`{` + base("locationtype", "LocationTypeRegistered") + `,"locationType":"PalletRack","role":"Storage","maxWeightKg":1000,"maxVolumeM3":2}`},
@@ -130,6 +137,12 @@ func goldenCases(t *testing.T) []goldenCase {
 		{"LocationSlotHandlingUnitDeclared", shared.NewLocationSlotHandlingUnitDeclared(at, code, shared.HandlingUnitCase),
 			p + "locationslot.LocationSlotHandlingUnitDeclared", code.String(), code.String(),
 			`{` + base("locationslot", "LocationSlotHandlingUnitDeclared") + `,"locationCode":"WH1-STOR-AMB-A07-03-02-B","handlingUnit":"CASE","declaredAt":"` + goldenTime + `"}`},
+		{"LocationSlotTakenOutOfService", shared.NewLocationSlotTakenOutOfService(at, code, shared.OutOfService{Reason: shared.OutOfServiceDamage, Since: at, ExpectedBackAt: &back}),
+			p + "locationslot.LocationSlotTakenOutOfService", code.String(), code.String(),
+			`{` + base("locationslot", "LocationSlotTakenOutOfService") + `,"locationCode":"WH1-STOR-AMB-A07-03-02-B","reason":"DAMAGE","since":"` + goldenTime + `","expectedBackAt":"2026-02-04T04:05:06Z"}`},
+		{"LocationSlotReturnedToService", shared.NewLocationSlotReturnedToService(at, code, shared.OutOfService{Reason: shared.OutOfServiceRepair, Since: at.Add(-time.Hour)}),
+			p + "locationslot.LocationSlotReturnedToService", code.String(), code.String(),
+			`{` + base("locationslot", "LocationSlotReturnedToService") + `,"locationCode":"WH1-STOR-AMB-A07-03-02-B","reason":"REPAIR","outOfServiceSince":"2026-02-03T03:05:06Z","returnedAt":"` + goldenTime + `"}`},
 		{"FacilityLayoutImported", shared.NewFacilityLayoutImported(at, 10, 9, 1),
 			p + "locationslot.FacilityLayoutImported", outboundkafka.ImportSubject, goldenID,
 			`{` + base("locationslot", "FacilityLayoutImported") + `,"rowsSubmitted":10,"slotsImported":9,"rowsRejected":1}`},

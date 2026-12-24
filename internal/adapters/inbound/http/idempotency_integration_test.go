@@ -123,6 +123,8 @@ func newIdempotencyRouterPublishing(t *testing.T, pool *pgxpool.Pool, publisher 
 
 		RegisterAisle: &usecases.RegisterAisle{Zones: zones, Aisles: aisles, Events: publisher, Clock: clock, UnitOfWork: uow},
 		GetAisle:      &usecases.GetAisle{Aisles: aisles},
+		// PUT .../access-profile: no Idempotency-Key, like the other PUTs.
+		DeclareAisleAccessProfile: &usecases.DeclareAisleAccessProfile{Zones: zones, Aisles: aisles, Events: publisher, Clock: clock, UnitOfWork: uow},
 
 		RegisterLocationType: &usecases.RegisterLocationType{LocationTypes: locationTypes, Events: publisher, Clock: clock, UnitOfWork: uow},
 		GetLocationType:      &usecases.GetLocationType{LocationTypes: locationTypes},
@@ -147,6 +149,8 @@ func newIdempotencyRouterPublishing(t *testing.T, pool *pgxpool.Pool, publisher 
 		},
 
 		DecommissionLocationSlot: &usecases.DecommissionLocationSlot{Slots: slots, Events: publisher, Clock: clock, UnitOfWork: uow},
+		TakeLocationOutOfService: &usecases.TakeLocationOutOfService{Slots: slots, Events: publisher, Clock: clock, UnitOfWork: uow},
+		ReturnLocationToService:  &usecases.ReturnLocationToService{Slots: slots, Events: publisher, Clock: clock, UnitOfWork: uow},
 		ImportFacilityLayout: &usecases.ImportFacilityLayout{
 			Sites: sites, Zones: zones, Aisles: aisles, Slots: slots,
 			LocationTypes: locationTypes, Rules: rules, Events: publisher, Clock: clock, UnitOfWork: uow,

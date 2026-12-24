@@ -166,7 +166,10 @@ One event per instance; lives as long as its site; eight fields.
 
 A physical corridor scoped to a Zone. `SequenceHint` is the walk order;
 `Direction` (`OneWay` / `TwoWay`) shapes the travel graph; an optional
-`centreline` Segment gives real distances.
+`centreline` Segment gives real distances; an optional access profile (a
+default `accessClass` and a class per level, `FLOOR`, `STEP`, `LIFT_LOW`,
+`LIFT_HIGH` or `VNA`, [ADR 0054](../adr/0054-aisle-access-profile.md)) says how
+its levels are reached.
 
 ### 3. State Transitions
 
@@ -174,13 +177,15 @@ A physical corridor scoped to a Zone. `SequenceHint` is the walk order;
 stateDiagram-v2
     [*] --> Active: NewAisle via RegisterAisle
     Active --> Active: SetCentreline via SetAisleGeometry
+    Active --> Active: DeclareAccessProfile via DeclareAisleAccessProfile
     UnderMaintenance --> UnderMaintenance: SetCentreline
     Active --> Decommissioned: Decommission
     UnderMaintenance --> Decommissioned: Decommission
     Decommissioned --> Decommissioned: SetCentreline rejected ErrAisleDecommissioned
+    Decommissioned --> Decommissioned: DeclareAccessProfile rejected ErrAisleDecommissioned
 ```
 
-Source: `internal/domain/aisle/aisle.go`, `internal/application/usecases/set_aisle_geometry.go`.
+Source: `internal/domain/aisle/aisle.go`, `internal/application/usecases/set_aisle_geometry.go`, `internal/application/usecases/declare_aisle_access_profile.go`.
 Omitted: `RehydrateAisle`; the `ErrAlreadyDecommissioned` self-loop. No use
 case calls `Aisle.Decommission` today.
 
@@ -196,6 +201,7 @@ case calls `Aisle.Decommission` today.
 | Aisle code unique within the zone | `usecases.ErrDuplicateAisle` [409] |
 | Centreline is a real segment with distinct ends | `shared.ErrSegmentEndpointsNotReal`, `ErrSegmentStartEndEqual` [422] — `shared.NewSegment` |
 | No geometry change once decommissioned | `ErrAisleDecommissioned` [409] |
+| Access profile: every class one of the five, level keys `[A-Z0-9]+`, at most 64 levels; an empty profile clears; declaring the same profile is a no-op; no declaration once decommissioned | `shared.ErrUnknownAccessClass`, `aisle.ErrInvalidLevelAccess` [422], `ErrAisleDecommissioned` [409] — `Aisle.DeclareAccessProfile` |
 
 ### 5. Corrective Policies
 
@@ -205,12 +211,14 @@ and the travel edge is flagged `Estimated` (`travel.bayDistance`).
 ### 6. Handled Commands
 
 `RegisterAisle` (`POST /zones/{zoneId}/aisles`), `SetAisleGeometry`
-(`PUT /zones/{zoneId}/aisles/{aisleCode}/geometry`), `ImportFacilityLayout`.
+(`PUT /zones/{zoneId}/aisles/{aisleCode}/geometry`), `DeclareAisleAccessProfile`
+(`PUT /zones/{zoneId}/aisles/{aisleCode}/access-profile`), `ImportFacilityLayout`.
 
 ### 7. Created Events
 
 `com.warehouse.wms.facility-layout.aisle.AisleRegistered`,
-`com.warehouse.wms.facility-layout.aisle.AisleGeometryUpdated`
+`com.warehouse.wms.facility-layout.aisle.AisleGeometryUpdated`,
+`com.warehouse.wms.facility-layout.aisle.AisleAccessProfileDeclared`
 
 ### 8. Throughput (estimate)
 
@@ -300,17 +308,23 @@ for Dock / WorkCenter), its capacity envelope and optional geometry
 stateDiagram-v2
     [*] --> Active: NewLocationSlot via RegisterLocationSlot
     Active --> Active: SetGeometry and SetPickSequence via SetLocationGeometry
+    Active --> UnderMaintenance: TakeOutOfService via TakeLocationOutOfService (records the period)
+    UnderMaintenance --> Active: ReturnToService via ReturnLocationToService (clears the period)
     UnderMaintenance --> UnderMaintenance: SetGeometry and SetPickSequence
     Active --> Decommissioned: Decommission via DecommissionLocationSlot
-    UnderMaintenance --> Decommissioned: Decommission
+    UnderMaintenance --> Decommissioned: Decommission (clears the period)
     Decommissioned --> Decommissioned: any change rejected
     Decommissioned --> [*]
 ```
 
-Source: `internal/domain/slot/location_slot.go`,
+Source: `internal/domain/slot/location_slot.go`, `service_state.go`,
 `internal/application/usecases/decommission_location_slot.go`,
-`set_location_geometry.go`. Omitted: `RehydrateLocationSlot`. A
-decommissioned code is never re-registered (`ErrDuplicateLocationCode`).
+`location_service_state.go`, `set_location_geometry.go`
+([ADR 0052](../adr/0052-location-out-of-service.md)). Omitted:
+`RehydrateLocationSlot`; a row stored `UnderMaintenance` with no period reads
+as reason `OTHER`, start unknown. A
+decommissioned code is never re-registered (`ErrDuplicateLocationCode`):
+decommission is one-way (ADR 0005).
 
 ### 4. Enforced Invariants
 
@@ -546,7 +560,7 @@ One event per instance.
 | Zone travel graph | `GetZoneTravelGraph` → `travel.Build` | No |
 | Travel distance | `EstimateTravelDistance` → `travel.Graph.Distance` or `crossZoneBeeline` | No |
 | Locations by role | `ListLocationsByRole` | No |
-| Location classification (zone hazmat / temperature) | `GetLocationClassification` | No |
+| Location classification (zone hazmat / temperature, resolved aisle access class) | `GetLocationClassification` | No |
 | Layout Catalog Growth & Change | `cmd/facility-projector` → `catalog_growth_rollup` (analytics DB) | Yes, analytics database only ([ADR 0010](../adr/0010-analytical-data-product.md)) |
 
 `travel.Graph` is a pure-domain **service object**, not an aggregate: it is

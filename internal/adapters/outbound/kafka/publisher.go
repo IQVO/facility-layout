@@ -234,7 +234,15 @@ func aggregateKey(event shared.DomainEvent) string {
 		return e.SiteCode
 	case shared.ZoneRegistered:
 		return e.ZoneID
+	case shared.ZoneTrafficModeDeclared:
+		// Keyed by the zone like its ZoneRegistered, so a mode declaration
+		// lands on the zone's partition after its registration (ADR-0049).
+		return e.ZoneID
 	case shared.AisleRegistered:
+		return e.AisleID
+	case shared.AisleAccessProfileDeclared:
+		// Keyed by the aisle like its AisleRegistered, so a declaration
+		// lands on the aisle's partition after its registration (ADR-0054).
 		return e.AisleID
 	case shared.LocationTypeRegistered:
 		return e.LocationType
@@ -262,6 +270,10 @@ func locationSlotKey(event shared.DomainEvent) (string, bool) {
 	case shared.LocationSlotDecommissioned:
 		return e.LocationCode, true
 	case shared.LocationSlotHandlingUnitDeclared:
+		return e.LocationCode, true
+	case shared.LocationSlotTakenOutOfService:
+		return e.LocationCode, true
+	case shared.LocationSlotReturnedToService:
 		return e.LocationCode, true
 	case shared.LocationGeometryUpdated:
 		return e.LocationCode, true

@@ -29,10 +29,13 @@ type adapterSet struct {
 	zones                  ports.ZoneRepo
 	aisles                 ports.AisleRepo
 	slots                  ports.SlotRepo
-	locationTypes          ports.LocationTypeRepo
-	rules                  ports.PlacementRuleRepo
-	structures             ports.FixedStructureRepo
-	crossAisles            ports.CrossAisleRepo
+	// legacyOutOfService lists the slots stored UnderMaintenance with no
+	// period (ADR 0053); the same Postgres repository as slots.
+	legacyOutOfService ports.LegacyOutOfServiceSource
+	locationTypes      ports.LocationTypeRepo
+	rules              ports.PlacementRuleRepo
+	structures         ports.FixedStructureRepo
+	crossAisles        ports.CrossAisleRepo
 	// glns claims GS1 Global Location Numbers so one number identifies at
 	// most one location (ADR-0045).
 	glns      ports.GLNRegistry
@@ -62,13 +65,17 @@ func newServer(a adapterSet, clock ports.Clock, locationMetrics ports.LocationMe
 		},
 		ListSiteRoleTransferDefaults: &usecases.ListSiteRoleTransferDefaults{},
 
-		RegisterZone: &usecases.RegisterZone{Sites: a.sites, Zones: a.zones, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork, GLNs: a.glns},
-		GetZone:      &usecases.GetZone{Zones: a.zones},
-		ListZones:    &usecases.ListZones{Sites: a.sites, Zones: a.zones},
+		RegisterZone:           &usecases.RegisterZone{Sites: a.sites, Zones: a.zones, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork, GLNs: a.glns},
+		GetZone:                &usecases.GetZone{Zones: a.zones},
+		ListZones:              &usecases.ListZones{Sites: a.sites, Zones: a.zones},
+		DeclareZoneTrafficMode: &usecases.DeclareZoneTrafficMode{Zones: a.zones, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 
 		RegisterAisle: &usecases.RegisterAisle{Zones: a.zones, Aisles: a.aisles, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		GetAisle:      &usecases.GetAisle{Aisles: a.aisles},
 		ListAisles:    &usecases.ListAisles{Zones: a.zones, Aisles: a.aisles},
+		DeclareAisleAccessProfile: &usecases.DeclareAisleAccessProfile{
+			Zones: a.zones, Aisles: a.aisles, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork,
+		},
 
 		RegisterLocationType: &usecases.RegisterLocationType{LocationTypes: a.locationTypes, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		GetLocationType:      &usecases.GetLocationType{LocationTypes: a.locationTypes},
@@ -84,7 +91,7 @@ func newServer(a adapterSet, clock ports.Clock, locationMetrics ports.LocationMe
 			Metrics: locationMetrics, UnitOfWork: a.unitOfWork, GLNs: a.glns,
 		},
 		GetLocationSlot:           &usecases.GetLocationSlot{Slots: a.slots},
-		GetLocationClassification: &usecases.GetLocationClassification{Slots: a.slots, Zones: a.zones},
+		GetLocationClassification: &usecases.GetLocationClassification{Slots: a.slots, Zones: a.zones, Aisles: a.aisles},
 		ListLocationsByRole:       &usecases.ListLocationsByRole{Sites: a.sites, Zones: a.zones, Slots: a.slots},
 		DecommissionLocationSlot:  &usecases.DecommissionLocationSlot{Slots: a.slots, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		ImportFacilityLayout: &usecases.ImportFacilityLayout{
@@ -98,6 +105,8 @@ func newServer(a adapterSet, clock ports.Clock, locationMetrics ports.LocationMe
 
 		SetLocationGeometry:         &usecases.SetLocationGeometry{Slots: a.slots, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		DeclareLocationHandlingUnit: &usecases.DeclareLocationHandlingUnit{Slots: a.slots, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
+		TakeLocationOutOfService:    &usecases.TakeLocationOutOfService{Slots: a.slots, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
+		ReturnLocationToService:     &usecases.ReturnLocationToService{Slots: a.slots, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		SetAisleGeometry:            &usecases.SetAisleGeometry{Aisles: a.aisles, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		RegisterFixedStructure:      &usecases.RegisterFixedStructure{Sites: a.sites, Structures: a.structures, Events: a.publisher, Clock: clock, UnitOfWork: a.unitOfWork},
 		ListFixedStructures:         &usecases.ListFixedStructures{Sites: a.sites, Structures: a.structures},
@@ -190,12 +199,14 @@ func buildAdapters(cfg publisherConfig, logger *slog.Logger) (adapterSet, *postg
 	}
 
 	siteRepo := postgres.NewSiteRepo(pool)
+	slotRepo := postgres.NewSlotRepo(pool)
 	base := adapterSet{
 		sites:                  siteRepo,
 		capabilityHeartbeatDue: siteRepo,
 		zones:                  postgres.NewZoneRepo(pool),
 		aisles:                 postgres.NewAisleRepo(pool),
-		slots:                  postgres.NewSlotRepo(pool),
+		slots:                  slotRepo,
+		legacyOutOfService:     slotRepo,
 		glns:                   postgres.NewGLNRegistry(pool),
 		locationTypes:          postgres.NewLocationTypeRepo(pool),
 		rules:                  postgres.NewPlacementRuleRepo(pool),

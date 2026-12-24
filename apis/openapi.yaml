@@ -1020,6 +1020,82 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /zones/{zoneId}/traffic-mode:
+    put:
+      operationId: declareZoneTrafficMode
+      summary: Declare who may work in a zone
+      description: >-
+        Declares the zone's traffic mode (ADR-0049): `PEDESTRIAN` (people
+        work in it), `ROBOT_ONLY` (robots work in it; a person enters only
+        under an area restriction) or `SHARED` (both, under limits). The zone
+        must already exist and must not be Decommissioned. When the mode
+        differs from the current one, ZoneTrafficModeDeclared (new and
+        previous mode) is published through the transactional outbox.
+        Repeating the current mode is an idempotent no-op: 200, no write, no
+        event, so no Idempotency-Key is needed, like the geometry PUTs. An
+        unknown or missing mode is 422 `unknown-traffic-mode`.
+
+        The body is read like every other request body of this API: a
+        property the request schema does not describe is ignored, not
+        refused; a body that cannot be read as one JSON object (empty, not
+        JSON, an array) is 400 `malformed-request-body`.
+
+        None of this is a safety function: a person is protected by the
+        robot's own safety-rated scanner, and the fleet controller — not
+        this context — decides who goes where. This context publishes the
+        structure; routing never changes here.
+      tags: [Zones]
+      parameters:
+        - $ref: "#/components/parameters/ZoneId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeclareZoneTrafficModeRequest"
+            example:
+              trafficMode: ROBOT_ONLY
+      responses:
+        "200":
+          description: The zone after the declaration (or unchanged, for a repeat), in the `GET /zones/{zoneId}` shape.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Zone"
+              example:
+                zoneId: WH1-STOR-AMB
+                siteCode: WH1
+                areaCode: STOR
+                zoneCode: AMB
+                temperatureClass: Ambient
+                hazmat: false
+                status: Active
+                bayPitchM: 1.2
+                levelPitchM: 1.5
+                trafficMode: ROBOT_ONLY
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          description: >-
+            `unknown-traffic-mode`: the mode is not one of `PEDESTRIAN`,
+            `ROBOT_ONLY`, `SHARED` (missing included). Nothing was written.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              example:
+                type: https://errors.facility-layout.warehouse-systems.dev/unknown-traffic-mode
+                title: Traffic mode must be one of PEDESTRIAN, ROBOT_ONLY, SHARED
+                status: 422
+                detail: traffic mode must be one of PEDESTRIAN, ROBOT_ONLY, SHARED
+                instance: /zones/WH1-STOR-AMB/traffic-mode
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /zones/{zoneId}/grid:
     get:
       operationId: getZoneGrid
@@ -1313,6 +1389,120 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /zones/{zoneId}/aisles/{aisleCode}/access-profile:
+    put:
+      operationId: declareAisleAccessProfile
+      summary: Declare how the levels of an aisle are reached
+      description: >-
+        Declares the aisle's access profile (ADR-0054): a default class
+        (`accessClass`) and a class per level (`levelAccess`, keyed by the
+        exact text of the level segment of a location code). Classes:
+        `FLOOR` (everybody can reach it), `STEP`, `LIFT_LOW`, `LIFT_HIGH`,
+        `VNA`; there is no hierarchy between them. The body is the WHOLE
+        profile: a declaration replaces the previous one, and an empty
+        object `{}` clears it. The aisle must already exist and must not be
+        Decommissioned. When the profile differs from the current one,
+        AisleAccessProfileDeclared is published through the transactional
+        outbox (a clear is announced too, with neither field). Repeating the
+        current profile is an idempotent no-op: 200, no write, no event, so
+        no Idempotency-Key is needed, like the geometry PUTs.
+
+
+        What a level needs resolves as `levelAccess[level]`, else
+        `accessClass`, else no requirement. This context only publishes the
+        fact; it never refuses a task, a worker or a truck because of it.
+
+
+        An unknown class (the default or a level's value, an empty value
+        included) is 422 `unknown-access-class`; a level key that is not
+        `[A-Z0-9]+`, or more than 64 levels, is 422 `invalid-level-access`.
+        The body is read like every other request body of this API: a
+        property the request schema does not describe is ignored, not
+        refused; a body that cannot be read as one JSON object (empty, not
+        JSON, an array, a property of the wrong type) is 400
+        `malformed-request-body`.
+      tags: [Aisles]
+      parameters:
+        - $ref: "#/components/parameters/ZoneId"
+        - name: aisleCode
+          in: path
+          required: true
+          description: The aisle segment of a LocationCode.
+          schema:
+            type: string
+            pattern: "^[A-Z0-9]+$"
+          example: A07
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeclareAisleAccessProfileRequest"
+            examples:
+              highRack:
+                summary: Lift trucks by default, the floor level and a step level named
+                value:
+                  accessClass: LIFT_LOW
+                  levelAccess:
+                    "01": FLOOR
+                    "02": STEP
+                    "06": LIFT_HIGH
+              clear:
+                summary: An empty object clears the profile
+                value: {}
+      responses:
+        "200":
+          description: The aisle after the declaration (or unchanged, for a repeat), in the `GET /zones/{zoneId}/aisles/{aisleCode}` shape.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Aisle"
+              example:
+                aisleId: WH1-STOR-AMB-A07
+                zoneId: WH1-STOR-AMB
+                aisleCode: A07
+                sequenceHint: 7
+                direction: TwoWay
+                status: Active
+                accessClass: LIFT_LOW
+                levelAccess:
+                  "01": FLOOR
+                  "02": STEP
+                  "06": LIFT_HIGH
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          description: >-
+            `unknown-access-class`: a class is not one of `FLOOR`, `STEP`,
+            `LIFT_LOW`, `LIFT_HIGH`, `VNA` (the default, or a level's value).
+            `invalid-level-access`: a level key is not `[A-Z0-9]+`, or there
+            are more than 64 levels. Nothing was written.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                unknownAccessClass:
+                  value:
+                    type: https://errors.facility-layout.warehouse-systems.dev/unknown-access-class
+                    title: Access class must be one of FLOOR, STEP, LIFT_LOW, LIFT_HIGH, VNA
+                    status: 422
+                    detail: "access class must be one of FLOOR, STEP, LIFT_LOW, LIFT_HIGH, VNA"
+                    instance: /zones/WH1-STOR-AMB/aisles/A07/access-profile
+                invalidLevelAccess:
+                  value:
+                    type: https://errors.facility-layout.warehouse-systems.dev/invalid-level-access
+                    title: Access profile levels must be [A-Z0-9]+ keys, at most 64 of them
+                    status: 422
+                    detail: "access profile levels must be [A-Z0-9]+ keys, at most 64 of them"
+                    instance: /zones/WH1-STOR-AMB/aisles/A07/access-profile
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -2205,6 +2395,13 @@ paths:
         TemperatureClass) without duplicating Zone data of its own.
 
 
+        It also reports, when the slot's aisle declares one, the resolved
+        `accessClass` (ADR-0054): the aisle's `levelAccess` entry for the
+        slot's level (the sixth segment of the code), else the aisle's
+        `accessClass`. The key is omitted when nothing is declared for that
+        level, and `FLOOR` is reported when declared.
+
+
         This context remains the sole source of truth for these
         attributes — Zone already carries `Hazmat` and `TemperatureClass`;
         this endpoint is the concrete realization of this context's Open
@@ -2224,9 +2421,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/LocationClassification"
-              example:
-                hazmat: true
-                temperatureClass: Frozen
+              examples:
+                zoneOnly:
+                  summary: The aisle declares nothing for the level
+                  value:
+                    hazmat: true
+                    temperatureClass: Frozen
+                resolved:
+                  summary: The aisle's profile resolved for the slot's level
+                  value:
+                    hazmat: false
+                    temperatureClass: Ambient
+                    accessClass: LIFT_HIGH
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -2270,6 +2476,106 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /locations/{locationCode}/out-of-service-periods:
+    post:
+      operationId: takeLocationOutOfService
+      summary: Take a location out of service for a while
+      description: >
+        Moves an `Active` slot (a storage location, a dock door, any coded
+        location) to `UnderMaintenance` and records the period: a closed
+        `reason`, `since` (now) and an optional `expectedBackAt`, strictly in
+        the future (ADR 0052). Temporary and reversible:
+        `POST /locations/{locationCode}/returns-to-service` ends it. Not a
+        retirement: decommission stays one-way (ADR 0005) and is legal while
+        the slot is out of service. Publishes LocationSlotTakenOutOfService.
+        A transition resource like `decommissionings` (guideline 1.3 d).
+      tags: [Locations]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/LocationCode"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TakeOutOfServiceRequest"
+            example:
+              reason: DAMAGE
+              expectedBackAt: "2026-12-15T10:00:00Z"
+      responses:
+        "200":
+          description: The slot, now `UnderMaintenance` with its `outOfService` period.
+          headers:
+            Idempotency-Replayed:
+              $ref: "#/components/headers/IdempotencyReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocationSlot"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            The slot is already out of service (`already-out-of-service`) or
+            decommissioned (`already-decommissioned`), or an Idempotency-Key
+            was reused with a different request (`idempotency-key-reused`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: >
+            `reason` is not one of the five values
+            (`unknown-out-of-service-reason`), or `expectedBackAt` is not
+            after now (`expected-back-not-after-now`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /locations/{locationCode}/returns-to-service:
+    post:
+      operationId: returnLocationToService
+      summary: Return an out-of-service location to service
+      description: >
+        Moves an `UnderMaintenance` slot back to `Active` and clears its
+        period (ADR 0052). Publishes LocationSlotReturnedToService. A slot
+        stored `UnderMaintenance` before periods were recorded returns the
+        same way (its period reads reason `OTHER`, start unknown). No body.
+      tags: [Locations]
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/LocationCode"
+      responses:
+        "200":
+          description: The slot, now `Active`, without `outOfService`.
+          headers:
+            Idempotency-Replayed:
+              $ref: "#/components/headers/IdempotencyReplayed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocationSlot"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            The slot is not out of service (`not-out-of-service`) or is
+            decommissioned (`already-decommissioned`), or an Idempotency-Key
+            was reused with a different request (`idempotency-key-reused`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -2599,8 +2905,8 @@ components:
       type: string
       description: >
         The lifecycle state shared by every structural aggregate.
-        Decommission is one-way in v1. UnderMaintenance is a legal persisted
-        state that the read models render; no v1 use case sets it.
+        Decommission is one-way. UnderMaintenance means temporarily out of
+        service (ADR 0052): POST .../out-of-service-periods sets it and POST .../returns-to-service ends it; the slot then carries an `outOfService` period.
       enum: [Active, UnderMaintenance, Decommissioned]
       example: Active
 
@@ -2882,6 +3188,16 @@ components:
           example: 1.5
         gln:
           $ref: "#/components/schemas/Gln"
+        trafficMode:
+          allOf:
+            - $ref: "#/components/schemas/TrafficMode"
+          description: >-
+            Who may work in the zone (ADR-0049). Omitted when the zone is
+            `PEDESTRIAN` — the default and what every zone meant before the
+            field existed — so a consumer that ignores unknown fields sees
+            exactly the zone it saw before. Declare it with
+            `PUT /zones/{zoneId}/traffic-mode`; `ZoneRegistered` never
+            carries it (a zone is always registered `PEDESTRIAN`).
 
     RegisterZoneRequest:
       type: object
@@ -3034,6 +3350,68 @@ components:
         handlingUnit:
           $ref: "#/components/schemas/HandlingUnit"
 
+    TrafficMode:
+      type: string
+      enum: [PEDESTRIAN, ROBOT_ONLY, SHARED]
+      description: >-
+        Who may work in a zone (ADR-0049). `PEDESTRIAN`: people work in it
+        (the default; every zone before ADR-0049). `ROBOT_ONLY`: robots work
+        in it; a person enters only under an area restriction. `SHARED`:
+        people and robots share it under limits. A structural fact about the
+        building, not a safety function: it never moves a robot or a person.
+      example: ROBOT_ONLY
+
+    DeclareZoneTrafficModeRequest:
+      type: object
+      description: >-
+        The body of `PUT /zones/{zoneId}/traffic-mode`. Like every request
+        schema of this API it does not close its properties: a key it does
+        not describe is ignored, not refused.
+      required: [trafficMode]
+      properties:
+        trafficMode:
+          $ref: "#/components/schemas/TrafficMode"
+
+    AccessClass:
+      type: string
+      enum: [FLOOR, STEP, LIFT_LOW, LIFT_HIGH, VNA]
+      description: >-
+        What it takes to reach a place (ADR-0054). `FLOOR`: everybody can
+        reach it, so a consumer derives no requirement from it; it exists to
+        say that one level of an aisle whose default is higher is at floor
+        height. `STEP`, `LIFT_LOW`, `LIFT_HIGH`, `VNA`: ever more demanding
+        ways of reaching a level. There is no hierarchy between the classes:
+        a class never implies another.
+      example: LIFT_LOW
+
+    LevelAccess:
+      type: object
+      maxProperties: 64
+      additionalProperties:
+        $ref: "#/components/schemas/AccessClass"
+      description: >-
+        The access class of single levels of an aisle, keyed by the EXACT
+        text of the level segment of a location code (`"06"`, never `6`):
+        every key matches `[A-Z0-9]+` (422 `invalid-level-access` otherwise),
+        at most 64 entries. A level named here wins over the aisle's default
+        `accessClass`.
+      example:
+        "01": FLOOR
+        "06": LIFT_HIGH
+
+    DeclareAisleAccessProfileRequest:
+      type: object
+      description: >-
+        The body of `PUT /zones/{zoneId}/aisles/{aisleCode}/access-profile`:
+        the WHOLE profile, both parts optional, so `{}` clears it. Like every
+        request schema of this API it does not close its properties: a key it
+        does not describe is ignored, not refused.
+      properties:
+        accessClass:
+          $ref: "#/components/schemas/AccessClass"
+        levelAccess:
+          $ref: "#/components/schemas/LevelAccess"
+
     SetAisleGeometryRequest:
       type: object
       required: [centreline]
@@ -3071,6 +3449,14 @@ components:
           allOf:
             - $ref: "#/components/schemas/Segment"
           description: The aisle's travel centreline, when set (ADR-0017). Absent until SetAisleGeometry is called.
+        accessClass:
+          allOf:
+            - $ref: "#/components/schemas/AccessClass"
+          description: The aisle's default access class (ADR-0054), when one was declared. Omitted while none is, so an aisle that never declared a profile reads exactly as before. Declare it with `PUT /zones/{zoneId}/aisles/{aisleCode}/access-profile`; `AisleRegistered` never carries it.
+        levelAccess:
+          allOf:
+            - $ref: "#/components/schemas/LevelAccess"
+          description: The access class of single levels (ADR-0054), when any was declared. Omitted while none is.
 
     RegisterAisleRequest:
       type: object
@@ -3183,6 +3569,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TravelEdge"
+        trafficMode:
+          allOf:
+            - $ref: "#/components/schemas/TrafficMode"
+          description: >-
+            Who may work in the zone the graph belongs to (ADR-0049), so a
+            consumer planning a walker's route and one planning a robot's
+            can tell the two kinds of zone apart from the same read. Omitted
+            when the zone is `PEDESTRIAN`, as on the Zone itself.
 
     TravelDistance:
       type: object
@@ -3397,6 +3791,47 @@ components:
           $ref: "#/components/schemas/Gln"
         spotKind:
           $ref: "#/components/schemas/SpotKind"
+        outOfService:
+          $ref: "#/components/schemas/OutOfService"
+
+    TakeOutOfServiceRequest:
+      type: object
+      description: Body of `POST /locations/{locationCode}/out-of-service-periods` (ADR 0052).
+      required: [reason]
+      properties:
+        reason:
+          $ref: "#/components/schemas/OutOfServiceReason"
+        expectedBackAt:
+          type: string
+          format: date-time
+          description: When the slot is expected back; strictly after now. An estimate only.
+          example: "2026-12-15T10:00:00Z"
+    OutOfServiceReason:
+      type: string
+      enum: [REPAIR, CLEANING, DAMAGE, INSPECTION, OTHER]
+      description: Why a location is temporarily out of service (ADR 0052).
+      example: DAMAGE
+    OutOfService:
+      type: object
+      description: >
+        The out-of-service period of a location (ADR 0052). Present exactly
+        when `status` is `UnderMaintenance`.
+      required: [reason]
+      properties:
+        reason:
+          $ref: "#/components/schemas/OutOfServiceReason"
+        since:
+          type: string
+          format: date-time
+          description: >
+            When the period started. Omitted when unknown: a location stored
+            `UnderMaintenance` before periods were recorded (reason `OTHER`).
+          example: "2026-12-13T10:00:00Z"
+        expectedBackAt:
+          type: string
+          format: date-time
+          description: When the location is expected back; omitted when no estimate was given.
+          example: "2026-12-15T10:00:00Z"
 
     LocationClassification:
       type: object
@@ -3414,6 +3849,17 @@ components:
           example: true
         temperatureClass:
           $ref: "#/components/schemas/TemperatureClass"
+        accessClass:
+          allOf:
+            - $ref: "#/components/schemas/AccessClass"
+          description: >-
+            How the location is reached (ADR-0054), resolved from the slot's
+            aisle: the aisle's `levelAccess` entry for the slot's level
+            (the sixth segment of the code), else its `accessClass`.
+            `FLOOR` is reported when declared; a consumer derives no
+            requirement from it. Omitted when the aisle declares nothing
+            for that level, so a location whose aisle never declared a
+            profile reads exactly as before.
 
     RegisterLocationSlotRequest:
       type: object
@@ -3617,6 +4063,14 @@ components:
           $ref: "#/components/schemas/Direction"
         status:
           $ref: "#/components/schemas/Status"
+        accessClass:
+          allOf:
+            - $ref: "#/components/schemas/AccessClass"
+          description: The aisle's default access class (ADR-0054), when one was declared. Omitted while none is, so an aisle that never declared a profile reads exactly as before.
+        levelAccess:
+          allOf:
+            - $ref: "#/components/schemas/LevelAccess"
+          description: The access class of single levels (ADR-0054), when any was declared. Omitted while none is.
         slots:
           type: array
           description: The aisle's slots, ordered bay → level → position.
@@ -3652,6 +4106,12 @@ components:
           example: false
         status:
           $ref: "#/components/schemas/Status"
+        trafficMode:
+          allOf:
+            - $ref: "#/components/schemas/TrafficMode"
+          description: >-
+            Who may work in the zone (ADR-0049), omitted when the zone is
+            `PEDESTRIAN` — the same optional field as on the Zone itself.
         aisles:
           type: array
           description: The zone's aisles, in SequenceHint walk order.
@@ -3721,6 +4181,14 @@ components:
           type: integer
           format: int64
           example: 7
+        accessClass:
+          allOf:
+            - $ref: "#/components/schemas/AccessClass"
+          description: The column's aisle's default access class (ADR-0054), repeated on each of the aisle's bay columns. Omitted while the aisle declares none.
+        levelAccess:
+          allOf:
+            - $ref: "#/components/schemas/LevelAccess"
+          description: The column's aisle's access class per level (ADR-0054), repeated on each of the aisle's bay columns. Omitted while the aisle declares none.
 
     GridPosition:
       type: object

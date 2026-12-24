@@ -141,7 +141,7 @@ func TestServer_ToolsListAndCall(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("tool returned error: %+v", res.Content)
 	}
-	site, ok := res.StructuredContent.(map[string]any)["site"].(map[string]any)
+	site, ok := plainJSON(res.StructuredContent.(map[string]any))["site"].(map[string]any)
 	if !ok {
 		t.Fatalf("no site header in structured content: %+v", res.StructuredContent)
 	}
@@ -178,7 +178,7 @@ func TestServer_ListSitesOverTheWire(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("list_sites returned error: %+v", res.Content)
 	}
-	sites, ok := res.StructuredContent.(map[string]any)["sites"].([]any)
+	sites, ok := plainJSON(res.StructuredContent.(map[string]any))["sites"].([]any)
 	if !ok || len(sites) != 1 {
 		t.Fatalf("expected 1 site, got %+v", res.StructuredContent)
 	}

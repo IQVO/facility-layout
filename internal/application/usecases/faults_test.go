@@ -645,7 +645,7 @@ func TestUseCasesPropagateInfrastructureFailures(t *testing.T) {
 		{
 			name: "GetLocationClassification: slot lookup fails",
 			run: func(_ *testing.T, h *harness) error {
-				uc := &usecases.GetLocationClassification{Slots: &faultySlotRepo{SlotRepo: h.slots, failFind: true}, Zones: h.zones}
+				uc := &usecases.GetLocationClassification{Slots: &faultySlotRepo{SlotRepo: h.slots, failFind: true}, Zones: h.zones, Aisles: h.aisles}
 				_, err := uc.Execute(h.ctx(), code)
 				return err
 			},
@@ -655,7 +655,17 @@ func TestUseCasesPropagateInfrastructureFailures(t *testing.T) {
 			run: func(_ *testing.T, h *harness) error {
 				h.seedAmbientAisle()
 				h.mustRegisterSlot(code.String(), placement.PalletRack)
-				uc := &usecases.GetLocationClassification{Slots: h.slots, Zones: &faultyZoneRepo{ZoneRepo: h.zones, failFind: true}}
+				uc := &usecases.GetLocationClassification{Slots: h.slots, Zones: &faultyZoneRepo{ZoneRepo: h.zones, failFind: true}, Aisles: h.aisles}
+				_, err := uc.Execute(h.ctx(), code)
+				return err
+			},
+		},
+		{
+			name: "GetLocationClassification: aisle lookup fails",
+			run: func(_ *testing.T, h *harness) error {
+				h.seedAmbientAisle()
+				h.mustRegisterSlot(code.String(), placement.PalletRack)
+				uc := &usecases.GetLocationClassification{Slots: h.slots, Zones: h.zones, Aisles: &faultyAisleRepo{AisleRepo: h.aisles, failFind: true}}
 				_, err := uc.Execute(h.ctx(), code)
 				return err
 			},
