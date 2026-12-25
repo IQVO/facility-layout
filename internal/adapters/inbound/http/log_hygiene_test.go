@@ -4,12 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/go-chi/chi/v5/middleware"
 )
 
 // lhForged is a request-derived value that tries to start a forged log line.
@@ -50,17 +46,6 @@ func lhAssertOneLine(t *testing.T, values []string, what string) {
 			t.Fatalf("%s: logged attribute %q holds a line break", what, v)
 		}
 	}
-}
-
-// The method and the client-chosen request id are request-derived; the access log must keep them on one line.
-func TestLogHygiene_AccessLogIsOneLine(t *testing.T) {
-	values := lhRecordLogs(t)
-	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
-	r := httptest.NewRequest(http.MethodGet, "/resources", nil)
-	r.Method = "GET" + lhForged
-	r = r.WithContext(context.WithValue(r.Context(), middleware.RequestIDKey, "req-1"+lhForged))
-	RequestLogger(slog.Default())(next).ServeHTTP(httptest.NewRecorder(), r)
-	lhAssertOneLine(t, *values, "an access log record")
 }
 
 // A dependency error can carry connection text; the readiness log must keep it on one line.

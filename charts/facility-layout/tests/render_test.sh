@@ -179,6 +179,20 @@ for bin in facility-projector facility-reports; do
   done
 done
 
+# --- observability (ADR-0055): every component renders the OTel env ---------------------
+obs=(--set mcp.enabled=true --set a2a.enabled=true "${analytics[@]}" --set environment=obs-test)
+for template in deployment.yaml mcp-deployment.yaml a2a-deployment.yaml projector-deployment.yaml reports-deployment.yaml; do
+  rendered="$(render "${obs[@]}" --show-only "templates/$template")"
+  for var in OTEL_EXPORTER_OTLP_ENDPOINT OTEL_SERVICE_NAME SERVICE_VERSION; do
+    grep -q "name: $var\$" <<<"$rendered" || fail "$template does not render $var"
+  done
+  [[ "$(env_value "$rendered" ENVIRONMENT)" == "obs-test" ]] || fail "$template does not render ENVIRONMENT from .Values.environment"
+done
+colocated="$(render "${obs[@]}" --set agents.colocate=true --show-only templates/agents-deployment.yaml)"
+for var in OTEL_EXPORTER_OTLP_ENDPOINT OTEL_SERVICE_NAME SERVICE_VERSION ENVIRONMENT; do
+  [[ "$(grep -c "name: $var\$" <<<"$colocated")" == 2 ]] || fail "both colocated agent containers must render $var"
+done
+
 # --- refusals: the mandatory values name themselves ----------------------------------
 expect_refusal() { # expect_refusal <why> <needle> <helm args...>
   local why="$1" needle="$2" err; shift 2

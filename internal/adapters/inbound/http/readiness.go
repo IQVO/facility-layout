@@ -129,3 +129,8 @@ func HandleReadyz(g *Readiness) http.HandlerFunc {
 		writeJSON(w, http.StatusOK, map[string]string{statusField: "ready"})
 	}
 }
+
+// sanitizeForLog strips CR and LF from a value before it is logged (CWE-117).
+func sanitizeForLog(s string) string {
+	return strings.NewReplacer("\n", "", "\r", "").Replace(s)
+}

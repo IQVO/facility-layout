@@ -25,6 +25,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/claudioed/facility-layout/internal/adapters/httpobs"
 	inboundmcp "github.com/claudioed/facility-layout/internal/adapters/inbound/mcp"
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/bootretry"
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/postgres"
@@ -111,7 +112,7 @@ func run() error {
 	}
 	server := inboundmcp.NewServer(deps)
 
-	handler := newRouter(inboundmcp.Handler(server))
+	handler := newRouter(inboundmcp.Handler(server), serviceName, logger)
 
 	srv := &http.Server{Addr: httpAddr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
@@ -139,8 +140,9 @@ func run() error {
 //     "/" keeps the original root mount working, "/mcp" is the convention
 //     warehouse-ops-agent's *_MCP_ENDPOINT values and the docs' examples
 //     use.
-func newRouter(mcpHandler http.Handler) http.Handler {
+func newRouter(mcpHandler http.Handler, serviceName string, logger *slog.Logger) http.Handler {
 	r := chi.NewRouter()
+	httpobs.Use(r, r, serviceName, logger)
 	r.Get("/healthz", healthz)
 	r.Handle("/", mcpHandler)
 	r.Mount("/mcp", mcpHandler)

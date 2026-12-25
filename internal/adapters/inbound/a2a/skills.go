@@ -67,20 +67,32 @@ type travelDistanceArgs struct {
 // skill run is exactly one request mapped to one answer (ADR-0043).
 func answer(ctx context.Context, deps Deps, ec *a2asrv.ExecutorContext) a2a.Event {
 	req, problem := parseSkillRequest(ec)
+
+	name := spanSkill(req.Skill)
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+name)
+	defer span.End()
+	span.SetAttributes(attribute.String("a2a.skill", name))
+
 	if problem != nil {
+		span.SetStatus(codes.Error, problem.Title)
 		return reply(ec, envelope{Skill: "", Problem: problem}, problem.summary())
 	}
 
-	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+req.Skill)
-	defer span.End()
-	span.SetAttributes(attribute.String("a2a.skill", req.Skill))
-
 	dto, problem := run(ctx, deps, req)
 	if problem != nil {
-		span.SetStatus(codes.Error, problem.Detail)
+		// The Title, not the Detail: the detail can quote client arguments.
+		span.SetStatus(codes.Error, problem.Title)
 		return reply(ec, envelope{Skill: req.Skill, Problem: problem}, problem.summary())
 	}
 	return reply(ec, envelope{Skill: req.Skill, Data: dto}, dto.Summary())
+}
+
+// spanSkill bounds the client-chosen skill id before it names a span.
+func spanSkill(skill string) string {
+	if skill == skillSiteLayout || skill == skillTravelDistance {
+		return skill
+	}
+	return "unknown"
 }
 
 // run dispatches one validated request to its skill.
@@ -177,7 +189,7 @@ func (d Deps) siteLayout(ctx context.Context, rawArgs json.RawMessage) (siteLayo
 	}
 	layout, err := d.GetSiteLayout.Execute(ctx, args.SiteCode)
 	if err != nil {
-		return siteLayoutDTO{}, problemFromUseCase(err)
+		return siteLayoutDTO{}, problemFromUseCase(ctx, err)
 	}
 	return toSiteLayoutDTO(layout), nil
 }
@@ -198,15 +210,15 @@ func (d Deps) travelDistance(ctx context.Context, rawArgs json.RawMessage) (trav
 	}
 	from, err := shared.ParseLocationCode(args.From)
 	if err != nil {
-		return travelDistanceDTO{}, problemFromUseCase(err)
+		return travelDistanceDTO{}, problemFromUseCase(ctx, err)
 	}
 	to, err := shared.ParseLocationCode(args.To)
 	if err != nil {
-		return travelDistanceDTO{}, problemFromUseCase(err)
+		return travelDistanceDTO{}, problemFromUseCase(ctx, err)
 	}
 	distance, err := d.EstimateTravelDistance.Execute(ctx, from, to)
 	if err != nil {
-		return travelDistanceDTO{}, problemFromUseCase(err)
+		return travelDistanceDTO{}, problemFromUseCase(ctx, err)
 	}
 	return toTravelDistanceDTO(from.String(), to.String(), distance), nil
 }

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
 
 // --- reports REST views (tool + client boundary) ------------------------------
@@ -76,6 +78,11 @@ func NewReportsRESTClient(baseURL string, httpClient *http.Client) *ReportsRESTC
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 10 * time.Second}
 	}
+	// Client span and traceparent towards facility-reports, on a copy so the
+	// caller's client is left alone.
+	traced := *httpClient
+	traced.Transport = otelhttp.NewTransport(httpClient.Transport)
+	httpClient = &traced
 	return &ReportsRESTClient{baseURL: baseURL, http: httpClient}
 }
 

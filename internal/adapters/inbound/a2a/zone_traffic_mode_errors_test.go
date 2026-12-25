@@ -1,6 +1,7 @@
 package a2a
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -24,7 +25,7 @@ func TestProblemFromUseCaseZoneTrafficModeRefusals(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			p := problemFromUseCase(tc.err)
+			p := problemFromUseCase(context.Background(), tc.err)
 			if p.Status != tc.status || p.Type != problemTypeBase+"/"+tc.slug {
 				t.Fatalf("problem = %+v, want %d %s", p, tc.status, tc.slug)
 			}

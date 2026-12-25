@@ -1,4 +1,4 @@
-package http
+package httpobs
 
 import (
 	"log/slog"
@@ -43,7 +43,7 @@ func RequestLogger(logger *slog.Logger) func(http.Handler) http.Handler {
 			attrs := []any{
 				"method", sanitizeForLog(r.Method),
 				"path", sanitizeForLog(r.URL.Path),
-				statusField, ww.Status(),
+				"status", ww.Status(),
 				"duration_ms", duration.Milliseconds(),
 				"bytes", ww.BytesWritten(),
 				"request_id", sanitizeForLog(middleware.GetReqID(r.Context())),

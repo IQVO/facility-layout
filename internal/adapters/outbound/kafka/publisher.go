@@ -26,6 +26,7 @@ import (
 	kafkago "github.com/segmentio/kafka-go"
 
 	"github.com/claudioed/facility-layout/internal/adapters/kafka/cloudevents"
+	"github.com/claudioed/facility-layout/internal/adapters/kafka/kafkaspan"
 	"github.com/claudioed/facility-layout/internal/domain/shared"
 )
 
@@ -193,8 +194,14 @@ func (p *Publisher) Publish(ctx context.Context, event shared.DomainEvent) error
 // that applies it per-message for a topic-less writer). The W3C trace
 // context of ctx is injected into the message headers (ADR-0009).
 func (p *Publisher) Send(ctx context.Context, enc Encoded) error {
-	msg := kafkago.Message{Key: enc.Key, Value: enc.Value, Headers: injectTraceContext(ctx, []kafkago.Header{cloudevents.ContentTypeHeader()})}
-	return p.Writer.WriteMessages(ctx, msg)
+	ctx, span, headers := kafkaspan.Publish(ctx, Topic, []kafkago.Header{cloudevents.ContentTypeHeader()})
+	defer span.End()
+	msg := kafkago.Message{Key: enc.Key, Value: enc.Value, Headers: headers}
+	err := p.Writer.WriteMessages(ctx, msg)
+	if err != nil {
+		kafkaspan.Fail(span, "kafka write failed")
+	}
+	return err
 }
 
 // SubjectOf returns the CloudEvents `subject`: the id of the aggregate

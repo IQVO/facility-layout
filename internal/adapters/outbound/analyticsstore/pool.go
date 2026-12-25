@@ -3,7 +3,9 @@ package analyticsstore
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
+	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -48,10 +50,8 @@ const ReportsStatementTimeout = "15s"
 
 // NewPool builds a pgxpool over the analytical database at databaseURL,
 // with MaxConns and StatementTimeout applied to every connection. It is
-// used by the writer (cmd/facility-projector). Unlike the OLTP
-// postgres.NewPool this pool is untraced: facility-layout's analytics
-// processes are kept free of the OTel pgx tracer, consistent with the
-// trace-free analytics publisher.
+// used by the writer (cmd/facility-projector). Like every pool here it is
+// traced by otelpgx; query parameter values are not recorded.
 func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	return newPoolWithLimits(ctx, databaseURL, MaxConns, StatementTimeout, false)
 }
@@ -88,5 +88,14 @@ func newPoolWithLimits(ctx context.Context, databaseURL string, maxConns int32, 
 		_, err := conn.Exec(ctx, fmt.Sprintf("SET statement_timeout = '%s'", statementTimeout))
 		return err
 	}
-	return pgxpool.NewWithConfig(ctx, cfg)
+	cfg.ConnConfig.Tracer = otelpgx.NewTracer()
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	// Telemetry never keeps a process from opening its database.
+	if err := otelpgx.RecordStats(pool); err != nil {
+		slog.WarnContext(ctx, "pgx pool stats metrics not registered", "error", err)
+	}
+	return pool, nil
 }

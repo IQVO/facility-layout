@@ -46,6 +46,7 @@ import (
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/claudioed/facility-layout/internal/adapters/httpobs"
 	inbounda2a "github.com/claudioed/facility-layout/internal/adapters/inbound/a2a"
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/bootretry"
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/postgres"
@@ -120,7 +121,7 @@ func run() error {
 		},
 	}
 	card := inbounda2a.Card(inbounda2a.Config{AgentURL: cfg.agentURL, Version: getenv("SERVICE_VERSION", "dev")})
-	handler := newRouter(inbounda2a.Handler(inbounda2a.NewExecutor(deps)), card)
+	handler := newRouter(inbounda2a.Handler(inbounda2a.NewExecutor(deps)), card, serviceName, logger)
 
 	srv := &http.Server{Addr: httpAddr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
@@ -151,8 +152,9 @@ func run() error {
 //   - The JSON-RPC endpoint is mounted at BOTH "/" (the canonical root) and
 //     "/a2a" (the fleet's <CTX>_A2A_ENDPOINT convention, mirroring cmd/mcp's
 //     dual "/mcp" mount).
-func newRouter(a2aHandler http.Handler, card *a2a.AgentCard) http.Handler {
+func newRouter(a2aHandler http.Handler, card *a2a.AgentCard, serviceName string, logger *slog.Logger) http.Handler {
 	r := chi.NewRouter()
+	httpobs.Use(r, r, serviceName, logger)
 	r.Get("/healthz", healthz)
 	r.Handle(a2asrv.WellKnownAgentCardPath, a2asrv.NewStaticAgentCardHandler(card))
 	r.Handle("/a2a", a2aHandler)
