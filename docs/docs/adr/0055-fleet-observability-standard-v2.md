@@ -10,7 +10,7 @@ description: "ADR 0055 — one HTTP observability chain for all servers (probes 
 
 ## Status
 
-**Accepted** (2026-12-25). Extends [ADR 0012](./0012-observability-opentelemetry.md).
+**Accepted** (2026-12-25). Extends [ADR 0012](./0012-standard-metrics-convention.md).
 
 ## Context
 
