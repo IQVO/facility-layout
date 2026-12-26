@@ -27,6 +27,8 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
 )
 
 // BootRetries and BootRetryDelay bound the startup retry budget.
@@ -63,7 +65,7 @@ func RetryWithDelay(ctx context.Context, logger *slog.Logger, what string, base 
 		if attempt == BootRetries {
 			break
 		}
-		logger.Warn("retrying", "op", what, "attempt", attempt, "in", delay, "err", err)
+		logger.Warn("retrying", "op", what, "attempt", attempt, "in", delay, "err", errdesc.Safe(err))
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("%s: %w", what, ctx.Err())

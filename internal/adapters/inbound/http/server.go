@@ -8,12 +8,10 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/riandyrn/otelchi"
-	otelchimetric "github.com/riandyrn/otelchi/metric"
 
+	"github.com/claudioed/facility-layout/internal/adapters/httpobs"
 	"github.com/claudioed/facility-layout/internal/application/usecases"
 )
 
@@ -113,36 +111,6 @@ type Server struct {
 	Readiness *Readiness
 }
 
-// healthzPath is the kubelet's liveness probe path. The routers below exclude
-// it from otelchi spans and the otelchimetric RED histogram: probes fire every
-// few seconds per pod and would otherwise dominate traces and dashboards.
-const healthzPath = "/healthz"
-
-// probeExemptTracing wraps otelchi.Middleware with the /healthz filter so
-// the kubelet's liveness probes stay out of traces; every other request is
-// traced under its route pattern exactly as before.
-func probeExemptTracing(serviceName string, r chi.Router) func(http.Handler) http.Handler {
-	return otelchi.Middleware(serviceName, otelchi.WithChiRoutes(r),
-		otelchi.WithFilter(func(req *http.Request) bool { return req.URL.Path != healthzPath }))
-}
-
-// probeExemptDuration wraps otelchimetric's request-duration middleware so
-// /healthz probes pass through unrecorded (otelchimetric has no filter option
-// of its own). Every other request is instrumented as before.
-func probeExemptDuration(cfg otelchimetric.BaseConfig) func(http.Handler) http.Handler {
-	requestDuration := otelchimetric.NewServerRequestDuration(cfg)
-	return func(next http.Handler) http.Handler {
-		instrumented := requestDuration(next)
-		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			if req.URL.Path == healthzPath {
-				next.ServeHTTP(w, req)
-				return
-			}
-			instrumented.ServeHTTP(w, req)
-		})
-	}
-}
-
 // NewRouter builds the chi router for every endpoint in CLAUDE.md's REST
 // API section.
 //
@@ -167,20 +135,7 @@ func NewRouter(s *Server, logger *slog.Logger, opts ...RouterOption) http.Handle
 	}
 
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID)
-	// Tracing goes on before request logging so the logged line already
-	// sits inside the request span and picks up its trace_id/span_id.
-	// WithChiRoutes makes the span name the route PATTERN
-	// (GET /locations/{locationCode}), not the raw path, which is what
-	// keeps span names from exploding into one per location code.
-	r.Use(probeExemptTracing(cfg.serviceName, r))
-	metricCfg := otelchimetric.NewBaseConfig(cfg.serviceName)
-	// http.server.request.duration, per the OTel HTTP semantic conventions:
-	// emitted by otelchi's metric middleware (buckets/attributes match OTel).
-	r.Use(probeExemptDuration(metricCfg))
-	r.Use(otelchimetric.NewServerActiveRequests(metricCfg))
-	r.Use(RequestLogger(logger))
-	r.Use(middleware.Recoverer)
+	httpobs.Use(r, r, cfg.serviceName, logger)
 	r.Use(corsMiddleware(), rejectNUL)
 
 	r.Get("/healthz", s.handleHealthz)

@@ -20,6 +20,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
+
 	inboundhttp "github.com/claudioed/facility-layout/internal/adapters/inbound/http"
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/analyticsstore"
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/bootretry"
@@ -36,7 +38,7 @@ const defaultServiceName = "facility-reports"
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("facility-reports exited with error", "error", err)
+		slog.Error("facility-reports exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
@@ -103,7 +105,7 @@ func run() error {
 	go func() {
 		logger.Info("reports server listening", "addr", httpAddr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Error("reports server failed", "error", err)
+			logger.Error("reports server failed", "error", errdesc.Safe(err))
 		}
 	}()
 

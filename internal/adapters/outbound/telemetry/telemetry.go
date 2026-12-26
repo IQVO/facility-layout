@@ -21,6 +21,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
+
 	"github.com/go-logr/logr"
 
 	"go.opentelemetry.io/contrib/instrumentation/runtime"
@@ -80,7 +82,7 @@ func Setup(ctx context.Context, serviceName, serviceVersion, otlpEndpoint string
 	shutdown := func(ctx context.Context) {
 		for _, fn := range shutdowns {
 			if err := fn(ctx); err != nil {
-				slog.WarnContext(ctx, "telemetry provider shutdown did not flush cleanly", "error", err)
+				slog.WarnContext(ctx, "telemetry provider shutdown did not flush cleanly", "error", errdesc.Safe(err))
 			}
 		}
 	}
@@ -189,7 +191,7 @@ func installGlobals(tracerProvider *sdktrace.TracerProvider, meterProvider *sdkm
 	// running, so they are logged at debug rather than crashing the
 	// service or flooding the log at error level.
 	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
-		slog.Debug("opentelemetry error", "error", err)
+		slog.Debug("opentelemetry error", "error", errdesc.Safe(err))
 	}))
 }
 

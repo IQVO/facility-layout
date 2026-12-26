@@ -501,9 +501,10 @@ the Kafka adapters were a purely additive change.
 | `outbound-shipping` (`internal/adapters/inbound/kafka/cpt_layout_consumers.go`) | `warehouse.facility.events` | `LAYOUT_CONSUMER_GROUP` (required) | `ZoneRegistered`, `LocationSlotRegistered` (reads `zoneId` and `role`); it does not handle `LocationSlotDecommissioned` |
 | this repository's `cmd/facility-projector` | `warehouse.facility.analytics` | `facility-analytics` (DLQ `warehouse.facility.analytics.dlq`) | The original eight events (`SiteRegistered` … `FacilityLayoutImported`); the geometry events and `SiteCapabilityChanged` are ignored |
 
-No other service consumes either topic today: ten contexts read
+No other service consumes either topic today: eleven contexts read
 `warehouse.facility.events` (the rows above) and only this repository's
 `facility-projector` reads `warehouse.facility.analytics`. `AisleGeometryUpdated`,
-`FixedStructureRegistered`, `CrossAisleRegistered` and `AisleAccessProfileDeclared`
-are Published Language with no consumer yet (`LocationGeometryUpdated` is applied by
-`task-interleaving` only).
+`FixedStructureRegistered` and `CrossAisleRegistered` are Published Language with no
+consumer yet (`LocationGeometryUpdated` is applied by `task-interleaving` only);
+`AisleAccessProfileDeclared` is applied by `fulfillment-execution` into a local copy
+that is read only when its equipment policy is `shadow` or `on`.

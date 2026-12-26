@@ -1,10 +1,12 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
 	"github.com/claudioed/facility-layout/internal/application/ports"
 	"github.com/claudioed/facility-layout/internal/application/usecases"
 	"github.com/claudioed/facility-layout/internal/domain/aisle"
@@ -196,7 +198,7 @@ func newToolError(slug, detail string) error {
 // with its REST slug and keeps its message; anything else is logged and
 // reported generically so infrastructure details (DSNs, SQL) never reach the
 // model. A nil error stays nil.
-func mapError(err error) error {
+func mapError(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -207,6 +209,6 @@ func mapError(err error) error {
 	if slug, ok := slugFor(err); ok {
 		return newToolError(slug, err.Error())
 	}
-	slog.Error("mcp tool failed with an unexpected error", "error", logReplacer.Replace(err.Error()))
+	slog.ErrorContext(ctx, "mcp tool failed with an unexpected error", "error", logReplacer.Replace(errdesc.Safe(err)))
 	return newToolError(slugInternalError, internalErrorDetail)
 }

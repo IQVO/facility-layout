@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"github.com/claudioed/facility-layout/internal/domain/site"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -177,8 +178,9 @@ func TestOutboxTrace_TraceparentCrossesTheOutboxToKafka(t *testing.T) {
 
 	msg := readOneMessage(t, ctx, brokers, outboundkafka.Topic)
 	got, ok := traceHeaderValue(msg.Headers, "traceparent")
-	if !ok || got != wantTraceparent {
-		t.Fatalf("Kafka traceparent = %q (present=%v), want %q", got, ok, wantTraceparent)
+	// The relay's producer span (ADR-0055): same trace, its own span id.
+	if !ok || !strings.HasPrefix(got, "00-"+want.TraceID().String()+"-") || got == wantTraceparent {
+		t.Fatalf("Kafka traceparent = %q (present=%v), want a new span of trace %s", got, ok, want.TraceID())
 	}
 	if ct, _ := traceHeaderValue(msg.Headers, "content-type"); ct == "" {
 		t.Fatalf("content-type header lost on the outbox path: %+v", msg.Headers)
@@ -186,17 +188,17 @@ func TestOutboxTrace_TraceparentCrossesTheOutboxToKafka(t *testing.T) {
 
 	consumerCtx := otel.GetTextMapPropagator().Extract(context.Background(), kafkaHeaderCarrier(msg.Headers))
 	parent := trace.SpanContextFromContext(consumerCtx)
-	if parent.TraceID() != want.TraceID() || parent.SpanID() != want.SpanID() || !parent.IsRemote() {
-		t.Fatalf("consumer would parent on %s/%s (remote=%v), want the request span %s/%s",
+	if parent.TraceID() != want.TraceID() || parent.SpanID() == want.SpanID() || !parent.IsRemote() {
+		t.Fatalf("consumer would parent on %s/%s (remote=%v), want a producer span of the request trace, not %s/%s",
 			parent.TraceID(), parent.SpanID(), parent.IsRemote(), want.TraceID(), want.SpanID())
 	}
 }
 
 // TestOutboxTrace_RowWithoutTraceHeadersRelaysUnchanged: a row with no
 // stored trace context (NULL headers: written with no active span, or
-// before migration 0010) relays with the same key and value and the
-// content-type header only, never a traceparent a consumer could
-// mis-parent onto.
+// before migration 0010) relays with the same key and value, and the only
+// trace context added is the relay's own producer span (ADR-0055), which
+// starts a new trace.
 func TestOutboxTrace_RowWithoutTraceHeadersRelaysUnchanged(t *testing.T) {
 	installW3CTracing(t)
 	pool := outboxDB(t)
@@ -223,8 +225,8 @@ func TestOutboxTrace_RowWithoutTraceHeadersRelaysUnchanged(t *testing.T) {
 	if string(msg.Key) != "site-untraced" || string(msg.Value) != `{}` {
 		t.Fatalf("row relayed changed: key=%q value=%q", msg.Key, msg.Value)
 	}
-	if _, ok := traceHeaderValue(msg.Headers, "traceparent"); ok || len(msg.Headers) != 1 {
-		t.Fatalf("a row without stored trace context must relay with content-type only, got %+v", msg.Headers)
+	if _, ok := traceHeaderValue(msg.Headers, "traceparent"); !ok || len(msg.Headers) != 2 {
+		t.Fatalf("want content-type and the producer span's traceparent only, got %+v", msg.Headers)
 	}
 }
 

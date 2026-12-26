@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -23,9 +24,9 @@ func TestAisleAccessProfileRefusalsCarryTheRESTSlugs(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := mapError(tc.err)
+			got := mapError(context.Background(), tc.err)
 			if got == nil || !strings.HasPrefix(got.Error(), tc.slug+": ") {
-				t.Fatalf("mapError(%v) = %v, want the %q slug", tc.err, got, tc.slug)
+				t.Fatalf("mapError(context.Background(), %v) = %v, want the %q slug", tc.err, got, tc.slug)
 			}
 		})
 	}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -315,6 +316,7 @@ func TestA2AAgainstPostgres_ReadsWhatTheWriteSidePersistedAndNeverWrites(t *test
 	srv := httptest.NewServer(newRouter(
 		inbounda2a.Handler(inbounda2a.NewExecutor(deps)),
 		inbounda2a.Card(inbounda2a.Config{AgentURL: "http://placeholder.invalid/", Version: "it"}),
+		"test", slog.Default(),
 	))
 	t.Cleanup(srv.Close)
 

@@ -122,9 +122,9 @@ func TestMapError(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got := mapError(tc.err)
+			got := mapError(context.Background(), tc.err)
 			if got == nil || got.Error() != tc.want {
-				t.Fatalf("mapError(%v) = %v, want %q", tc.err, got, tc.want)
+				t.Fatalf("mapError(context.Background(), %v) = %v, want %q", tc.err, got, tc.want)
 			}
 			if strings.Contains(got.Error(), "hunter2") || strings.Contains(got.Error(), "10.0.0.1") {
 				t.Fatalf("internal detail leaked: %v", got)
@@ -134,8 +134,8 @@ func TestMapError(t *testing.T) {
 }
 
 func TestMapErrorNilStaysNil(t *testing.T) {
-	if got := mapError(nil); got != nil {
-		t.Fatalf("mapError(nil) = %v, want nil", got)
+	if got := mapError(context.Background(), nil); got != nil {
+		t.Fatalf("mapError(context.Background(), nil) = %v, want nil", got)
 	}
 }
 

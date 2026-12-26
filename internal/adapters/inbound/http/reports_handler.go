@@ -6,10 +6,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
-	"github.com/riandyrn/otelchi"
-	otelchimetric "github.com/riandyrn/otelchi/metric"
 
+	"github.com/claudioed/facility-layout/internal/adapters/httpobs"
 	"github.com/claudioed/facility-layout/internal/analytics/report"
 )
 
@@ -172,29 +170,7 @@ func NewReportsRouter(h *ReportsHandlers, logger *slog.Logger, opts ...RouterOpt
 	}
 
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID)
-	// Same middleware order as the main router (server.go): tracing before
-	// request logging so the logged line sits inside the request span.
-	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
-	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
-	// traces free of health-check noise.
-	r.Use(otelchi.Middleware(cfg.serviceName, otelchi.WithChiRoutes(r),
-		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != healthzPath })))
-	metricCfg := otelchimetric.NewBaseConfig(cfg.serviceName)
-	requestDuration := otelchimetric.NewServerRequestDuration(metricCfg)
-	r.Use(func(next http.Handler) http.Handler {
-		instrumented := requestDuration(next)
-		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			if req.URL.Path == healthzPath {
-				next.ServeHTTP(w, req)
-				return
-			}
-			instrumented.ServeHTTP(w, req)
-		})
-	})
-	r.Use(otelchimetric.NewServerActiveRequests(metricCfg))
-	r.Use(RequestLogger(logger))
-	r.Use(middleware.Recoverer)
+	httpobs.Use(r, r, cfg.serviceName, logger)
 
 	r.Get("/healthz", h.GetReportsHealthz)
 	r.Get("/readyz", HandleReadyz(h.Readiness))

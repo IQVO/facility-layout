@@ -21,6 +21,7 @@ import (
 	kafkago "github.com/segmentio/kafka-go"
 
 	"github.com/claudioed/facility-layout/internal/adapters/kafka/cloudevents"
+	"github.com/claudioed/facility-layout/internal/adapters/kafka/kafkaspan"
 	"github.com/claudioed/facility-layout/internal/analytics/report"
 )
 
@@ -229,13 +230,18 @@ func (c *AnalyticsConsumer) Run(ctx context.Context) error {
 // e.g. a retired flat-envelope message) is deterministic poison: it skips
 // the retries and is dead-lettered immediately (ADR-0024).
 func (c *AnalyticsConsumer) handleMessage(ctx context.Context, msg kafkago.Message) error {
+	ctx, span := kafkaspan.Consume(ctx, msg)
+	defer span.End()
 	err := c.handleWithRetry(ctx, msg.Value)
+	if err != nil {
+		kafkaspan.Fail(span, describeErr(err))
+	}
 	if err == nil {
 		return c.commit(ctx, msg)
 	}
 	if errors.Is(err, cloudevents.ErrNotCloudEvent) {
 		c.Logger.WarnContext(ctx, "analytics: message is not a valid CloudEvent, sending to dead-letter topic",
-			"topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "error", sanitizeErr(err))
+			"topic", msg.Topic, "partition", msg.Partition, "offset", msg.Offset, "error", describeErr(err))
 		if dlqErr := c.dlqPublish(ctx, msg, err); dlqErr != nil {
 			return fmt.Errorf("analytics: publish to dead-letter topic: %w", dlqErr)
 		}
@@ -247,7 +253,7 @@ func (c *AnalyticsConsumer) handleMessage(ctx context.Context, msg kafkago.Messa
 
 	c.Logger.ErrorContext(ctx, "analytics: exhausted retries, sending to dead-letter topic",
 		"topic", c.reader().Config().Topic, "dlq_topic", c.reader().Config().Topic+dlqTopicSuffix,
-		"attempts", maxHandlerAttempts, "error", sanitizeErr(err))
+		"attempts", maxHandlerAttempts, "error", describeErr(err))
 	if dlqErr := c.dlqPublish(ctx, msg, err); dlqErr != nil {
 		return fmt.Errorf("analytics: publish to dead-letter topic: %w", dlqErr)
 	}
@@ -285,14 +291,20 @@ func (c *AnalyticsConsumer) dlqPublish(ctx context.Context, msg kafkago.Message,
 	headers := append([]kafkago.Header{}, msg.Headers...)
 	headers = append(headers,
 		kafkago.Header{Key: "x-dlq-source-topic", Value: []byte(c.reader().Config().Topic)},
-		kafkago.Header{Key: "x-dlq-error", Value: []byte(cause.Error())},
+		kafkago.Header{Key: "x-dlq-error", Value: []byte(describeErr(cause))},
 		kafkago.Header{Key: "x-dlq-failed-at", Value: []byte(time.Now().UTC().Format(time.RFC3339))},
 	)
-	return writeDLQ(ctx, c.dlqWriter, kafkago.Message{
+	ctx, span, headers := kafkaspan.Publish(ctx, c.dlqWriter.Topic, headers)
+	defer span.End()
+	err := writeDLQ(ctx, c.dlqWriter, kafkago.Message{
 		Key:     msg.Key,
 		Value:   msg.Value,
 		Headers: headers,
 	})
+	if err != nil {
+		kafkaspan.Fail(span, "kafka write failed")
+	}
+	return err
 }
 
 // commit acknowledges msg so it is never redelivered. Only a commit failure
@@ -361,8 +373,9 @@ func (c *AnalyticsConsumer) HandleMessage(ctx context.Context, raw []byte) error
 	}
 
 	var data analyticsData
+	// DataAs errors quote the whole payload, so its error is never wrapped.
 	if err := evt.DataAs(&data); err != nil {
-		return fmt.Errorf("analytics: decode data: %w", err)
+		return fmt.Errorf("analytics: decode data: %w", dataDecodeError(evt.Data()))
 	}
 
 	if err := c.applyCatalogChange(ctx, evt, data); err != nil {

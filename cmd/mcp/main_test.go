@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,7 +28,7 @@ func testRouter(t *testing.T) http.Handler {
 		GetZoneGrid:   &usecases.GetZoneGrid{Zones: zones, Aisles: aisles, Slots: slots},
 		ListSites:     &usecases.ListSites{Sites: sites},
 	})
-	return newRouter(inboundmcp.Handler(server))
+	return newRouter(inboundmcp.Handler(server), "test", slog.Default())
 }
 
 func TestHealthz(t *testing.T) {

@@ -18,8 +18,8 @@ var accessClasses = []string{"FLOOR", "STEP", "LIFT_LOW", "LIFT_HIGH", "VNA"}
 // dataschema; required [aisleId, zoneId, siteCode, declaredAt]; accessClass
 // and levelAccess declared and OPTIONAL (omitted when none, so a clear is
 // the event with neither); the class enum on both; the level keys bounded to
-// the segment alphabet and 64 entries; the declared reason for having no
-// consumer yet; and AisleRegistered unchanged.
+// the segment alphabet and 64 entries; that it declares no
+// reason for having no consumer (fulfillment-execution consumes it); and AisleRegistered unchanged.
 func TestAisleAccessProfileDeclaredContractIsPublished(t *testing.T) {
 	d := readAsyncDocument(t)
 	for _, channel := range []string{"warehouse.facility.events", "warehouse.facility.analytics"} {
@@ -36,8 +36,8 @@ func TestAisleAccessProfileDeclaredContractIsPublished(t *testing.T) {
 		}
 	}
 	msg := d.messages["aisleAccessProfileDeclared"]
-	if reason, _ := msg["x-no-consumer-reason"].(string); reason != "Published Language fact; consumed on demand" {
-		t.Errorf("aisleAccessProfileDeclared x-no-consumer-reason = %q, want the form every unconsumed event of this contract carries", reason)
+	if reason, present := msg["x-no-consumer-reason"]; present {
+		t.Errorf("aisleAccessProfileDeclared carries x-no-consumer-reason %q, but fulfillment-execution consumes it (ADR 0073 there)", reason)
 	}
 
 	props, required := d.dataProperties(t, "aisleAccessProfileDeclared")

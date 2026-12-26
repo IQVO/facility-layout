@@ -8,9 +8,13 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
+
 	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/claudioed/facility-layout/internal/adapters/outbound/pgtrace"
 )
 
 // MaxConns is the OLTP pool's per-process connection ceiling, shared by
@@ -71,7 +75,7 @@ func NewPoolWithLimits(ctx context.Context, databaseURL string, maxConns int32, 
 		return nil, err
 	}
 	cfg.MaxConns = maxConns
-	cfg.ConnConfig.Tracer = otelpgx.NewTracer(
+	cfg.ConnConfig.Tracer = pgtrace.New(
 		// otelpgx v0.12.0 stopped prefixing span names with the operation
 		// kind ("query ", "prepare ", "batch query ") by default, to follow
 		// the OTel database span-naming convention. This repo's tests and
@@ -90,7 +94,7 @@ func NewPoolWithLimits(ctx context.Context, databaseURL string, maxConns int32, 
 		return nil, err
 	}
 	if err := otelpgx.RecordStats(pool); err != nil {
-		slog.Warn("pgx pool stats metrics not registered", "error", err)
+		slog.Warn("pgx pool stats metrics not registered", "error", errdesc.Safe(err))
 	}
 	return pool, nil
 }

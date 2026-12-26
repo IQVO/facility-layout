@@ -1,10 +1,12 @@
 package a2a
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
 	"github.com/claudioed/facility-layout/internal/application/ports"
 	"github.com/claudioed/facility-layout/internal/application/usecases"
 	"github.com/claudioed/facility-layout/internal/domain/aisle"
@@ -200,11 +202,11 @@ func categoryForSlug(slug string) (errorCategory, bool) {
 // failure, still answered as a problem (500) so the calling agent always
 // receives a structured, machine-readable result; the cause is logged, never
 // returned.
-func problemFromUseCase(err error) *problem {
+func problemFromUseCase(ctx context.Context, err error) *problem {
 	if c, ok := categoryFor(err); ok {
 		return &problem{Type: problemTypeBase + "/" + c.problem.slug, Title: c.problem.title, Detail: err.Error(), Status: c.status}
 	}
-	slog.Error("a2a skill failed", "error", logReplacer.Replace(err.Error()))
+	slog.ErrorContext(ctx, "a2a skill failed", "error", logReplacer.Replace(errdesc.Safe(err)))
 	return &problem{Type: problemTypeBase + "/internal-error", Title: "An unexpected internal error occurred", Detail: internalErrorDetail, Status: http.StatusInternalServerError}
 }
 
