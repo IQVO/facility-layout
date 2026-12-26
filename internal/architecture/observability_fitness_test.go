@@ -18,7 +18,7 @@ func untracedPool(src string) bool {
 	if strings.Contains(src, "pgxpool.New(") {
 		return true
 	}
-	return strings.Contains(src, "pgxpool.NewWithConfig(") && !strings.Contains(src, "otelpgx.NewTracer(")
+	return strings.Contains(src, "pgxpool.NewWithConfig(") && !strings.Contains(src, "pgtrace.New(")
 }
 
 func TestEveryBinarySetsUpTelemetry(t *testing.T) {
@@ -61,7 +61,7 @@ func TestLoggersCarryTraceContextAndPoolsAreTraced(t *testing.T) {
 				t.Errorf("%s: WHAT: a slog handler outside telemetry. WHY: its lines carry no trace ids. FIX: use telemetry.NewLogger", path)
 			}
 			if untracedPool(string(b)) {
-				t.Errorf("%s: WHAT: pgxpool without a tracer. WHY: queries are invisible in traces. FIX: set ConnConfig.Tracer = otelpgx.NewTracer() and use pgxpool.NewWithConfig", path)
+				t.Errorf("%s: WHAT: pgxpool without a tracer. WHY: queries are invisible in traces. FIX: set ConnConfig.Tracer = pgtrace.New() and use pgxpool.NewWithConfig", path)
 			}
 			return nil
 		})

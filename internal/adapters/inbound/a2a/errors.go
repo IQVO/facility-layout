@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
 	"github.com/claudioed/facility-layout/internal/application/ports"
 	"github.com/claudioed/facility-layout/internal/application/usecases"
 	"github.com/claudioed/facility-layout/internal/domain/aisle"
@@ -205,7 +206,7 @@ func problemFromUseCase(ctx context.Context, err error) *problem {
 	if c, ok := categoryFor(err); ok {
 		return &problem{Type: problemTypeBase + "/" + c.problem.slug, Title: c.problem.title, Detail: err.Error(), Status: c.status}
 	}
-	slog.ErrorContext(ctx, "a2a skill failed", "error", logReplacer.Replace(err.Error()))
+	slog.ErrorContext(ctx, "a2a skill failed", "error", logReplacer.Replace(errdesc.Safe(err)))
 	return &problem{Type: problemTypeBase + "/internal-error", Title: "An unexpected internal error occurred", Detail: internalErrorDetail, Status: http.StatusInternalServerError}
 }
 
