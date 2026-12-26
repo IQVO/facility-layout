@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,7 +17,7 @@ import (
 func newTestRouter(t *testing.T) http.Handler {
 	t.Helper()
 	card := inbounda2a.Card(inbounda2a.Config{AgentURL: testAgentURL, Version: "test"})
-	return newRouter(inbounda2a.Handler(inbounda2a.NewExecutor(inbounda2a.Deps{})), card)
+	return newRouter(inbounda2a.Handler(inbounda2a.NewExecutor(inbounda2a.Deps{})), card, "test", slog.Default())
 }
 
 func TestRouter_HealthzServesOK(t *testing.T) {

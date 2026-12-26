@@ -51,6 +51,6 @@ func lhAssertOneLine(t *testing.T, values []string, what string) {
 // An unexpected use-case error on a request path can carry request text; it must be logged on one line.
 func TestLogHygiene_McpUnexpectedErrorIsLoggedOnOneLine(t *testing.T) {
 	values := lhRecordLogs(t)
-	_ = mapError(errors.New(lhForged))
+	_ = mapError(context.Background(), errors.New(lhForged))
 	lhAssertOneLine(t, *values, "an unexpected MCP tool error")
 }

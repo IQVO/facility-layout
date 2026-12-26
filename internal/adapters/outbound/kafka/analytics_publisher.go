@@ -7,6 +7,7 @@ import (
 	kafkago "github.com/segmentio/kafka-go"
 
 	"github.com/claudioed/facility-layout/internal/adapters/kafka/cloudevents"
+	"github.com/claudioed/facility-layout/internal/adapters/kafka/kafkaspan"
 	"github.com/claudioed/facility-layout/internal/application/ports"
 	"github.com/claudioed/facility-layout/internal/domain/shared"
 )
@@ -83,8 +84,14 @@ func (p *AnalyticsPublisher) Publish(ctx context.Context, event shared.DomainEve
 // applied here). The W3C trace context of ctx is injected into the
 // message headers (ADR-0009).
 func (p *AnalyticsPublisher) Send(ctx context.Context, enc Encoded) error {
-	msg := kafkago.Message{Key: enc.Key, Value: enc.Value, Headers: injectTraceContext(ctx, []kafkago.Header{cloudevents.ContentTypeHeader()})}
-	return p.Writer.WriteMessages(ctx, msg)
+	ctx, span, headers := kafkaspan.Publish(ctx, AnalyticsTopic, []kafkago.Header{cloudevents.ContentTypeHeader()})
+	defer span.End()
+	msg := kafkago.Message{Key: enc.Key, Value: enc.Value, Headers: headers}
+	err := p.Writer.WriteMessages(ctx, msg)
+	if err != nil {
+		kafkaspan.Fail(span, "kafka write failed")
+	}
+	return err
 }
 
 // Close releases the underlying Kafka writer.

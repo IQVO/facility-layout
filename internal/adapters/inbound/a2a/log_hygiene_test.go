@@ -51,6 +51,6 @@ func lhAssertOneLine(t *testing.T, values []string, what string) {
 // An unexpected use-case error on a request path can carry request text; it must be logged on one line.
 func TestLogHygiene_A2AUnexpectedErrorIsLoggedOnOneLine(t *testing.T) {
 	values := lhRecordLogs(t)
-	_ = problemFromUseCase(errors.New(lhForged))
+	_ = problemFromUseCase(context.Background(), errors.New(lhForged))
 	lhAssertOneLine(t, *values, "an unexpected A2A skill error")
 }

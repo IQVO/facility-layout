@@ -5,10 +5,6 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/codes"
-	"go.opentelemetry.io/otel/trace"
 
 	"github.com/claudioed/facility-layout/internal/application/usecases"
 	"github.com/claudioed/facility-layout/internal/domain/placement"
@@ -235,31 +231,20 @@ func (d Deps) registerTools(server *mcp.Server) {
 	d.registerReportTool(server)
 }
 
-// addTool registers one tool. It centralises the cross-cutting concern every
-// tool shares: a span per call, mapping a handler error onto the span before
-// returning it.
+// addTool registers one tool, mapping a handler error to the caller's
+// "<slug>: detail" form (ADR-0033). The call's span is opened by
+// traceToolCalls.
 func addTool[In, Out any](
 	server *mcp.Server,
 	tool *mcp.Tool,
 	handle func(context.Context, In) (Out, error),
 ) {
+	toolNames.Store(tool.Name, true)
 	mcp.AddTool(server, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		var zero Out
-		ctx, span := otel.Tracer(tracerName).Start(ctx, "mcp.tool "+tool.Name,
-			trace.WithAttributes(
-				attribute.String("mcp.tool.name", tool.Name),
-			),
-		)
-		defer span.End()
-
 		out, err := handle(ctx, in)
 		if err != nil {
-			// Every handler error leaves here as "<slug>: detail" (ADR-0033).
-			// The span records the mapped text, so unexpected internals are
-			// not exported through tracing either; mapError logs them.
-			err = mapError(err)
-			span.SetStatus(codes.Error, err.Error())
-			return nil, zero, err
+			return nil, zero, mapError(ctx, err)
 		}
 		return nil, out, nil
 	})

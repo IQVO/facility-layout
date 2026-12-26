@@ -1,6 +1,7 @@
 package a2a
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -83,7 +84,7 @@ func TestProblemFromUseCaseClassification(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			p := problemFromUseCase(tc.err)
+			p := problemFromUseCase(context.Background(), tc.err)
 			if p.Status != tc.status || p.Type != problemTypeBase+"/"+tc.slug {
 				t.Fatalf("problem = %+v, want %d %s", p, tc.status, tc.slug)
 			}
@@ -94,7 +95,7 @@ func TestProblemFromUseCaseClassification(t *testing.T) {
 // TestUnmappedErrorIsAnInternalProblemWithoutItsDetail proves an infrastructure
 // failure is answered as a 500 problem that withholds the cause (DSNs, SQL).
 func TestUnmappedErrorIsAnInternalProblemWithoutItsDetail(t *testing.T) {
-	p := problemFromUseCase(errors.New("dial tcp 10.0.0.1:5432: password=hunter2"))
+	p := problemFromUseCase(context.Background(), errors.New("dial tcp 10.0.0.1:5432: password=hunter2"))
 	if p.Status != http.StatusInternalServerError || p.Type != problemTypeBase+"/internal-error" {
 		t.Fatalf("problem = %+v, want 500 internal-error", p)
 	}

@@ -50,7 +50,7 @@ Every log line is a single JSON object written to stdout via
   OpenTelemetry log bridge, wrapped in a handler that stamps `trace_id` and
   `span_id` onto any record emitted inside an active span. See the
   [Observability](README.md#observability) section of the README.
-- `internal/adapters/inbound/http/logging.go` provides `RequestLogger`, chi
+- `internal/adapters/httpobs/logging.go` provides `RequestLogger`, chi
   middleware that logs method, path, status, duration, response size, and
   the chi request ID for every HTTP request (`Error` level for 5xx
   responses, `Info` otherwise). It is installed in `NewRouter` right after

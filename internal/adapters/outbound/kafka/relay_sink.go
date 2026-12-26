@@ -7,6 +7,7 @@ import (
 	kafkago "github.com/segmentio/kafka-go"
 
 	"github.com/claudioed/facility-layout/internal/adapters/kafka/cloudevents"
+	"github.com/claudioed/facility-layout/internal/adapters/kafka/kafkaspan"
 )
 
 // RelaySink adapts a topic-less *kafkago.Writer to postgres.OutboxRelay's
@@ -42,16 +43,19 @@ func NewRelaySink(brokers []string) *RelaySink {
 // value is a structured-mode CloudEvent (encoded once by Publisher/
 // AnalyticsPublisher.Encode, with the id persisted in the row), so the
 // CloudEvents content-type header is attached here on the way out, followed
-// by the trace headers stored with the row (ADR-0038). The relay never
-// injects its own ctx: it runs later and outside the request that wrote the
+// by the trace headers stored with the row (ADR-0038), which parent this
+// send's producer span (ADR-0055). The relay never injects its own span: it runs later and outside the request that wrote the
 // row, so the stored context is the only correct parent for a consumer. A
 // row with no stored trace context relays with content-type only.
 func (s *RelaySink) Send(ctx context.Context, enc Encoded) error {
 	headers := make([]kafkago.Header, 0, 1+len(enc.Headers))
 	headers = append(headers, cloudevents.ContentTypeHeader())
 	headers = append(headers, enc.Headers...)
+	ctx, span, headers := kafkaspan.Publish(kafkaspan.Stored(ctx, enc.Headers), enc.Topic, headers)
+	defer span.End()
 	msg := kafkago.Message{Topic: enc.Topic, Key: enc.Key, Value: enc.Value, Headers: headers}
 	if err := s.Writer.WriteMessages(ctx, msg); err != nil {
+		kafkaspan.Fail(span, "kafka write failed")
 		return fmt.Errorf("kafka: relay send %s on %s: %w", enc.EventType, enc.Topic, err)
 	}
 	return nil
