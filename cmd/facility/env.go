@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
+
 	"github.com/google/uuid"
 
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/postgres"
@@ -66,7 +68,7 @@ func intEnv(logger *slog.Logger, key string, fallback int) int {
 	}
 	n, err := strconv.Atoi(raw)
 	if err != nil || n < 0 {
-		logger.Warn("invalid integer env var, using default", "key", key, "value", raw, "default", fallback, "error", err)
+		logger.Warn("invalid integer env var, using default", "key", key, "value", raw, "default", fallback, "error", errdesc.Safe(err))
 		return fallback
 	}
 	return n

@@ -8,6 +8,8 @@ import (
 	"net"
 	"strings"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
+
 	"github.com/claudioed/facility-layout/internal/adapters/kafka/cloudevents"
 )
 
@@ -26,7 +28,7 @@ func sanitizeErr(err error) string {
 	if err == nil {
 		return ""
 	}
-	return sanitizeLog(err.Error())
+	return sanitizeLog(errdesc.Safe(err))
 }
 
 // safeError is an error whose text is built here and quotes no message content.

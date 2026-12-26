@@ -2,6 +2,8 @@ package heartbeat
 
 import (
 	"strings"
+
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
 )
 
 // Event-derived values (CloudEvent ids, types, subjects, payload fields, decode
@@ -18,5 +20,5 @@ func sanitizeErr(err error) string {
 	if err == nil {
 		return ""
 	}
-	return sanitizeLog(err.Error())
+	return sanitizeLog(errdesc.Safe(err))
 }

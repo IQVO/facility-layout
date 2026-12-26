@@ -2,6 +2,8 @@ package backfill
 
 import (
 	"strings"
+
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
 )
 
 // Use-case errors can carry stored values (a location code): strip CR and LF
@@ -18,5 +20,5 @@ func sanitizeErr(err error) string {
 	if err == nil {
 		return ""
 	}
-	return sanitizeLog(err.Error())
+	return sanitizeLog(errdesc.Safe(err))
 }

@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
+
 	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -92,7 +94,7 @@ func NewPoolWithLimits(ctx context.Context, databaseURL string, maxConns int32, 
 		return nil, err
 	}
 	if err := otelpgx.RecordStats(pool); err != nil {
-		slog.Warn("pgx pool stats metrics not registered", "error", err)
+		slog.Warn("pgx pool stats metrics not registered", "error", errdesc.Safe(err))
 	}
 	return pool, nil
 }

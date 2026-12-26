@@ -20,7 +20,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
+
 	"github.com/go-chi/chi/v5"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/claudioed/facility-layout/internal/adapters/httpobs"
 	inboundhttp "github.com/claudioed/facility-layout/internal/adapters/inbound/http"
@@ -30,7 +34,6 @@ import (
 	outboundkafka "github.com/claudioed/facility-layout/internal/adapters/outbound/kafka"
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/postgres"
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/telemetry"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // defaultServiceName is the OTel service name reported when
@@ -39,7 +42,7 @@ const defaultServiceName = "facility-projector"
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("facility-projector exited with error", "error", err)
+		slog.Error("facility-projector exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
@@ -97,7 +100,7 @@ func run() error {
 		inboundkafka.WithDLQWriter(outboundkafka.NewDeadLetterWriter(kafkaBrokers, outboundkafka.AnalyticsTopic+".dlq")))
 	defer func() {
 		if err := consumer.Close(); err != nil {
-			logger.Error("error closing analytics consumer", "error", err)
+			logger.Error("error closing analytics consumer", "error", errdesc.Safe(err))
 		}
 	}()
 
@@ -112,7 +115,7 @@ func run() error {
 	go func() {
 		logger.Info("projector admin server listening", "addr", adminAddr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Error("projector admin server failed", "error", err)
+			logger.Error("projector admin server failed", "error", errdesc.Safe(err))
 		}
 	}()
 
@@ -168,7 +171,7 @@ func startConsumer(ctx context.Context, logger *slog.Logger, consumer *inboundka
 		defer close(done)
 		logger.Info("analytics consumer starting", "topic", outboundkafka.AnalyticsTopic, "group", group, "brokers", brokers)
 		if err := consumer.Run(ctx); err != nil {
-			logger.Error("analytics consumer stopped", "error", err)
+			logger.Error("analytics consumer stopped", "error", errdesc.Safe(err))
 		}
 	}()
 	return done
