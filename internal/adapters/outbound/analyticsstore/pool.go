@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
+
 	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -97,7 +99,7 @@ func newPoolWithLimits(ctx context.Context, databaseURL string, maxConns int32, 
 	}
 	// Telemetry never keeps a process from opening its database.
 	if err := otelpgx.RecordStats(pool); err != nil {
-		slog.WarnContext(ctx, "pgx pool stats metrics not registered", "error", err)
+		slog.WarnContext(ctx, "pgx pool stats metrics not registered", "error", errdesc.Safe(err))
 	}
 	return pool, nil
 }

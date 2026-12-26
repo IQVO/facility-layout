@@ -23,6 +23,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
+
 	"github.com/go-chi/chi/v5"
 
 	"github.com/claudioed/facility-layout/internal/adapters/httpobs"
@@ -36,7 +38,7 @@ import (
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("mcp server exited with error", "error", err)
+		slog.Error("mcp server exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
@@ -119,7 +121,7 @@ func run() error {
 	go func() {
 		logger.Info("mcp server listening (Streamable HTTP)", "addr", httpAddr)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Error("mcp server failed", "error", err)
+			logger.Error("mcp server failed", "error", errdesc.Safe(err))
 		}
 	}()
 

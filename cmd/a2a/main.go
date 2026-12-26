@@ -42,6 +42,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
+
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	"github.com/go-chi/chi/v5"
@@ -57,7 +59,7 @@ import (
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("a2a agent exited with error", "error", err)
+		slog.Error("a2a agent exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
@@ -128,7 +130,7 @@ func run() error {
 	go func() {
 		logger.Info("a2a agent listening (JSON-RPC over HTTP)", "addr", httpAddr, "agent_url", cfg.agentURL)
 		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Error("a2a agent failed", "error", err)
+			logger.Error("a2a agent failed", "error", errdesc.Safe(err))
 		}
 	}()
 

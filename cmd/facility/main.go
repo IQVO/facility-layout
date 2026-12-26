@@ -36,6 +36,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/facility-layout/internal/application/errdesc"
+
 	"github.com/claudioed/facility-layout/internal/adapters/inbound/heartbeat"
 	inboundhttp "github.com/claudioed/facility-layout/internal/adapters/inbound/http"
 	"github.com/claudioed/facility-layout/internal/adapters/outbound/kafka"
@@ -53,7 +55,7 @@ var serviceVersion = ""
 
 func main() {
 	if err := run(context.Background()); err != nil {
-		slog.Error("service exited with error", "error", err)
+		slog.Error("service exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }
@@ -101,7 +103,7 @@ func run(ctx context.Context) error {
 	defer closePool()
 	defer func() {
 		if err := closeKafka(); err != nil {
-			logger.Warn("error closing kafka producers", "error", err)
+			logger.Warn("error closing kafka producers", "error", errdesc.Safe(err))
 		}
 	}()
 
