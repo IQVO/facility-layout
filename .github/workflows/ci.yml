@@ -46,6 +46,7 @@ jobs:
       - run: python3 scripts/harness/repo_lint.py
       - run: python3 scripts/harness/test_hook.py
       - run: python3 scripts/harness/test_red_issue.py
+      - run: python3 scripts/harness/test_contract_hooks.py
       - run: python3 scripts/harness/test_pinned_consumers.py
       - run: python3 scripts/harness/test_repo_lint.py
       - run: python3 scripts/harness/test_asyncapi_breaking.py
